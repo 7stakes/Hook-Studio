@@ -5,7 +5,7 @@ import { logger } from "../lib/logger";
 
 const _require = createRequire(import.meta.url);
 // archiver v8 uses named exports — ZipArchive replaces the old archiver("zip") factory
-const { ZipArchive } = _require("archiver") as { ZipArchive: new (opts?: object) => NodeJS.WritableStream & { append(input: NodeJS.ReadableStream, data: { name: string }): void; finalize(): Promise<void> } };
+const { ZipArchive } = _require("archiver") as { ZipArchive: new (opts?: object) => NodeJS.WritableStream & { pipe(dest: NodeJS.WritableStream): NodeJS.WritableStream; append(input: NodeJS.ReadableStream, data: { name: string }): void; finalize(): Promise<void> } };
 
 const router: IRouter = Router();
 

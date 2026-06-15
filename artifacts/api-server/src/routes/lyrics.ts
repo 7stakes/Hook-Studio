@@ -75,6 +75,49 @@ function analyzeStructure(lyrics: string): StructureSection[] {
   });
 }
 
+interface MusixmatchEnvelope<T> {
+  message: { header: { status_code: number }; body: T };
+}
+
+class MusixmatchError extends Error {
+  constructor(message: string, readonly httpStatus: number) {
+    super(message);
+  }
+}
+
+// Map a Musixmatch status_code to a thrown MusixmatchError, or return on success.
+function assertMusixmatchOk(statusCode: number, call: string): void {
+  if (statusCode === 200) return;
+  if (statusCode === 401 || statusCode === 403) {
+    throw new MusixmatchError("Musixmatch authentication failed — check the API key", 502);
+  }
+  if (statusCode === 429) {
+    throw new MusixmatchError("Musixmatch rate limit reached — try again shortly", 429);
+  }
+  // 404 from Musixmatch on a lookup means "not found"; surface as upstream issue otherwise.
+  throw new MusixmatchError(`Musixmatch ${call} failed (status ${statusCode})`, 502);
+}
+
+async function fetchMusixmatch<T>(url: URL, call: string): Promise<MusixmatchEnvelope<T>> {
+  let res: Response;
+  try {
+    res = await fetch(url);
+  } catch {
+    throw new MusixmatchError("Could not reach Musixmatch", 502);
+  }
+  let json: MusixmatchEnvelope<T>;
+  try {
+    json = (await res.json()) as MusixmatchEnvelope<T>;
+  } catch {
+    throw new MusixmatchError("Musixmatch returned an invalid response", 502);
+  }
+  if (!json?.message?.header) {
+    throw new MusixmatchError("Musixmatch returned an unexpected response", 502);
+  }
+  assertMusixmatchOk(json.message.header.status_code, call);
+  return json;
+}
+
 // GET /api/lyrics?track=...&artist=...
 router.get("/lyrics", async (req, res): Promise<void> => {
   const track = typeof req.query.track === "string" ? req.query.track.trim() : "";
@@ -85,71 +128,71 @@ router.get("/lyrics", async (req, res): Promise<void> => {
     return;
   }
 
-  const key = getKey();
+  try {
+    const key = getKey();
 
-  // 1. Find the best matching track
-  const searchUrl = new URL(`${MM_BASE}/track.search`);
-  searchUrl.searchParams.set("q_track", track);
-  if (artist) searchUrl.searchParams.set("q_artist", artist);
-  searchUrl.searchParams.set("page_size", "1");
-  searchUrl.searchParams.set("s_track_rating", "desc");
-  searchUrl.searchParams.set("f_has_lyrics", "1");
-  searchUrl.searchParams.set("apikey", key);
+    // 1. Find the best matching track
+    const searchUrl = new URL(`${MM_BASE}/track.search`);
+    searchUrl.searchParams.set("q_track", track);
+    if (artist) searchUrl.searchParams.set("q_artist", artist);
+    searchUrl.searchParams.set("page_size", "1");
+    searchUrl.searchParams.set("s_track_rating", "desc");
+    searchUrl.searchParams.set("f_has_lyrics", "1");
+    searchUrl.searchParams.set("apikey", key);
 
-  const searchRes = await fetch(searchUrl);
-  const searchJson = (await searchRes.json()) as {
-    message: {
-      header: { status_code: number };
-      body: { track_list?: Array<{ track: { track_id: number; track_name: string; artist_name: string; album_name?: string } }> };
-    };
-  };
+    const searchJson = await fetchMusixmatch<{
+      track_list?: Array<{ track: { track_id: number; track_name: string; artist_name: string; album_name?: string } }>;
+    }>(searchUrl, "track.search");
 
-  const status = searchJson.message.header.status_code;
-  if (status === 401) {
-    req.log.error("Musixmatch auth failed (401)");
-    res.status(502).json({ error: "Musixmatch authentication failed — check the API key" });
-    return;
+    const top = searchJson.message.body.track_list?.[0]?.track;
+    if (!top) {
+      req.log.info({ track, artist }, "No Musixmatch match found");
+      res.status(404).json({ error: "No matching track found on Musixmatch" });
+      return;
+    }
+
+    // 2. Fetch lyrics for the matched track
+    const lyricsUrl = new URL(`${MM_BASE}/track.lyrics.get`);
+    lyricsUrl.searchParams.set("track_id", String(top.track_id));
+    lyricsUrl.searchParams.set("apikey", key);
+
+    const lyricsJson = await fetchMusixmatch<{
+      lyrics?: { lyrics_body: string; lyrics_language?: string; lyrics_copyright?: string };
+    }>(lyricsUrl, "track.lyrics.get");
+
+    const lyrics = lyricsJson.message.body.lyrics;
+    if (!lyrics?.lyrics_body) {
+      res.status(404).json({ error: "Lyrics not available for this track" });
+      return;
+    }
+
+    const cleaned = cleanLyrics(lyrics.lyrics_body);
+
+    req.log.info({ track_id: top.track_id, track: top.track_name }, "Musixmatch lyrics fetched");
+
+    res.json({
+      track_name: top.track_name,
+      artist_name: top.artist_name,
+      album_name: top.album_name ?? null,
+      language: lyrics.lyrics_language ?? null,
+      copyright: lyrics.lyrics_copyright ?? null,
+      lyrics: cleaned,
+      structure: analyzeStructure(cleaned),
+    });
+  } catch (err) {
+    if (err instanceof MusixmatchError) {
+      req.log.warn({ err: err.message }, "Musixmatch request failed");
+      res.status(err.httpStatus).json({ error: err.message });
+      return;
+    }
+    if (err instanceof Error && err.message.includes("MUSIXMATCH_API_KEY")) {
+      req.log.error("MUSIXMATCH_API_KEY not configured");
+      res.status(500).json({ error: "Lyrics service is not configured" });
+      return;
+    }
+    req.log.error({ err }, "Unexpected error fetching lyrics");
+    res.status(500).json({ error: "Unexpected error fetching lyrics" });
   }
-
-  const top = searchJson.message.body.track_list?.[0]?.track;
-  if (!top) {
-    req.log.info({ track, artist }, "No Musixmatch match found");
-    res.status(404).json({ error: "No matching track found on Musixmatch" });
-    return;
-  }
-
-  // 2. Fetch lyrics for the matched track
-  const lyricsUrl = new URL(`${MM_BASE}/track.lyrics.get`);
-  lyricsUrl.searchParams.set("track_id", String(top.track_id));
-  lyricsUrl.searchParams.set("apikey", key);
-
-  const lyricsRes = await fetch(lyricsUrl);
-  const lyricsJson = (await lyricsRes.json()) as {
-    message: {
-      header: { status_code: number };
-      body: { lyrics?: { lyrics_body: string; lyrics_language?: string; lyrics_copyright?: string } };
-    };
-  };
-
-  const lyrics = lyricsJson.message.body.lyrics;
-  if (!lyrics?.lyrics_body) {
-    res.status(404).json({ error: "Lyrics not available for this track" });
-    return;
-  }
-
-  const cleaned = cleanLyrics(lyrics.lyrics_body);
-
-  req.log.info({ track_id: top.track_id, track: top.track_name }, "Musixmatch lyrics fetched");
-
-  res.json({
-    track_name: top.track_name,
-    artist_name: top.artist_name,
-    album_name: top.album_name ?? null,
-    language: lyrics.lyrics_language ?? null,
-    copyright: lyrics.lyrics_copyright ?? null,
-    lyrics: cleaned,
-    structure: analyzeStructure(cleaned),
-  });
 });
 
 export default router;
