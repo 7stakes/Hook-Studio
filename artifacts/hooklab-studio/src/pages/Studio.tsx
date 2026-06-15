@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { Sidebar } from "@/components/Sidebar";
 import StemsPanel from "@/components/StemsPanel";
+import LyricsPanel from "@/components/LyricsPanel";
 import {
   Bell, HelpCircle, MoreHorizontal, Play, Pause, Plus,
   Download, Calendar, Upload, Music
@@ -424,27 +425,7 @@ export default function Studio() {
           <div className="grid grid-cols-12 gap-6 mb-6">
 
             {/* Lyrics */}
-            <div className="col-span-3 bg-card rounded-xl border border-border p-5 flex flex-col">
-              <div className="flex justify-between items-center mb-4">
-                <h3 className="font-bold text-sm">LYRICS & STRUCTURE</h3>
-                <span className="text-[10px] text-muted-foreground">powered by musixmatch</span>
-              </div>
-              <div className="flex gap-4 border-b border-border mb-4">
-                <button className="text-sm font-medium text-primary border-b-2 border-primary pb-2">Lyrics</button>
-                <button className="text-sm font-medium text-muted-foreground pb-2">Structure</button>
-              </div>
-              <div className="space-y-3 flex-1 overflow-y-auto text-sm">
-                <div className="flex gap-3 text-muted-foreground"><span className="w-10 text-xs">0:00</span><span>Intro</span></div>
-                <div className="flex gap-3 text-muted-foreground"><span className="w-10 text-xs">0:15</span><span>Verse 1</span></div>
-                <div className="flex gap-3 text-muted-foreground"><span className="w-10 text-xs">0:45</span><span>Pre-Chorus</span></div>
-                <div className="flex gap-3 bg-primary/10 text-primary p-2 rounded -mx-2"><span className="w-10 text-xs">1:24</span><span className="font-medium">Chorus: I keep running back to you</span></div>
-                <div className="flex gap-3 text-muted-foreground"><span className="w-10 text-xs">1:56</span><span>Verse 2</span></div>
-                <div className="flex gap-3 text-muted-foreground"><span className="w-10 text-xs">2:28</span><span>Pre-Chorus</span></div>
-                <div className="flex gap-3 text-muted-foreground"><span className="w-10 text-xs">2:44</span><span>Chorus</span></div>
-                <div className="flex gap-3 text-muted-foreground"><span className="w-10 text-xs">3:16</span><span>Bridge</span></div>
-              </div>
-              <button className="w-full mt-4 py-2 border border-dashed border-border rounded text-xs font-medium text-muted-foreground hover:text-foreground">+ Add Note</button>
-            </div>
+            <LyricsPanel songTitle={songTitle} />
 
             {/* Mood & Genre */}
             <div className="col-span-3 bg-card rounded-xl border border-border p-5">

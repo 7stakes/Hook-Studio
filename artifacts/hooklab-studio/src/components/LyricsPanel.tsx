@@ -1,0 +1,187 @@
+import React, { useState } from "react";
+import { Search, Loader2 } from "lucide-react";
+
+const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") ?? "";
+
+interface StructureSection {
+  label: string;
+  preview: string;
+  isChorus: boolean;
+}
+
+interface LyricsResponse {
+  track_name: string;
+  artist_name: string;
+  album_name: string | null;
+  language: string | null;
+  copyright: string | null;
+  lyrics: string;
+  structure: StructureSection[];
+}
+
+interface LyricsPanelProps {
+  songTitle: string;
+}
+
+type Tab = "lyrics" | "structure";
+
+export default function LyricsPanel({ songTitle }: LyricsPanelProps) {
+  const [track, setTrack] = useState(songTitle);
+  const [artist, setArtist] = useState("");
+  const [data, setData] = useState<LyricsResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>("lyrics");
+
+  React.useEffect(() => {
+    setTrack(songTitle);
+  }, [songTitle]);
+
+  const fetchLyrics = async () => {
+    const t = track.trim();
+    if (!t) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const params = new URLSearchParams({ track: t });
+      if (artist.trim()) params.set("artist", artist.trim());
+      const res = await fetch(`${BASE}/api/lyrics?${params.toString()}`);
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(body.error || `Request failed (${res.status})`);
+      }
+      const json = (await res.json()) as LyricsResponse;
+      setData(json);
+      setTab("lyrics");
+    } catch (e) {
+      setData(null);
+      setError(e instanceof Error ? e.message : "Failed to fetch lyrics");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter") fetchLyrics();
+  };
+
+  return (
+    <div className="col-span-3 bg-card rounded-xl border border-border p-5 flex flex-col">
+      <div className="flex justify-between items-center mb-4">
+        <h3 className="font-bold text-sm">LYRICS &amp; STRUCTURE</h3>
+        <span className="text-[10px] text-muted-foreground">powered by musixmatch</span>
+      </div>
+
+      {/* Search */}
+      <div className="space-y-2 mb-4">
+        <input
+          data-testid="input-lyrics-track"
+          value={track}
+          onChange={(e) => setTrack(e.target.value)}
+          onKeyDown={onKeyDown}
+          placeholder="Track title"
+          className="w-full bg-accent rounded px-3 py-1.5 text-xs outline-none focus:ring-1 focus:ring-primary placeholder:text-muted-foreground"
+        />
+        <div className="flex gap-2">
+          <input
+            data-testid="input-lyrics-artist"
+            value={artist}
+            onChange={(e) => setArtist(e.target.value)}
+            onKeyDown={onKeyDown}
+            placeholder="Artist (optional)"
+            className="flex-1 bg-accent rounded px-3 py-1.5 text-xs outline-none focus:ring-1 focus:ring-primary placeholder:text-muted-foreground"
+          />
+          <button
+            data-testid="button-fetch-lyrics"
+            onClick={fetchLyrics}
+            disabled={loading || !track.trim()}
+            className="px-3 py-1.5 rounded bg-primary text-white text-xs font-medium flex items-center gap-1 hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
+            Fetch
+          </button>
+        </div>
+      </div>
+
+      {data && (
+        <div className="flex gap-4 border-b border-border mb-3">
+          <button
+            data-testid="tab-lyrics"
+            onClick={() => setTab("lyrics")}
+            className={`text-sm font-medium pb-2 ${tab === "lyrics" ? "text-primary border-b-2 border-primary" : "text-muted-foreground"}`}
+          >
+            Lyrics
+          </button>
+          <button
+            data-testid="tab-structure"
+            onClick={() => setTab("structure")}
+            className={`text-sm font-medium pb-2 ${tab === "structure" ? "text-primary border-b-2 border-primary" : "text-muted-foreground"}`}
+          >
+            Structure
+          </button>
+        </div>
+      )}
+
+      <div className="flex-1 overflow-y-auto text-sm min-h-[180px]">
+        {loading && (
+          <div className="flex items-center justify-center h-full text-muted-foreground text-xs gap-2">
+            <Loader2 className="w-4 h-4 animate-spin" /> Searching Musixmatch…
+          </div>
+        )}
+
+        {!loading && error && (
+          <div className="flex items-center justify-center h-full text-center text-xs text-muted-foreground px-2" data-testid="text-lyrics-error">
+            {error}
+          </div>
+        )}
+
+        {!loading && !error && !data && (
+          <div className="flex items-center justify-center h-full text-center text-xs text-muted-foreground px-2">
+            Enter a track title (and artist for best results) to pull real lyrics.
+          </div>
+        )}
+
+        {!loading && !error && data && (
+          <>
+            <div className="mb-3">
+              <p className="text-sm font-semibold leading-tight">{data.track_name}</p>
+              <p className="text-xs text-muted-foreground">{data.artist_name}</p>
+            </div>
+
+            {tab === "lyrics" && (
+              <pre
+                data-testid="text-lyrics-body"
+                className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-foreground/90"
+              >
+                {data.lyrics}
+              </pre>
+            )}
+
+            {tab === "structure" && (
+              <div className="space-y-2" data-testid="list-structure">
+                {data.structure.length === 0 && (
+                  <p className="text-xs text-muted-foreground">No structure detected.</p>
+                )}
+                {data.structure.map((s, i) => (
+                  <div
+                    key={i}
+                    className={`flex gap-3 ${s.isChorus ? "bg-primary/10 text-primary p-2 rounded -mx-2" : "text-muted-foreground"}`}
+                  >
+                    <span className={`w-16 text-xs shrink-0 ${s.isChorus ? "font-medium" : ""}`}>{s.label}</span>
+                    <span className="text-xs truncate">{s.preview}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {data?.copyright && (
+        <p className="mt-3 pt-3 border-t border-border text-[10px] text-muted-foreground leading-snug">
+          {data.copyright}
+        </p>
+      )}
+    </div>
+  );
+}
