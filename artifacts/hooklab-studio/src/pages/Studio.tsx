@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { Sidebar } from "@/components/Sidebar";
+import StemsPanel from "@/components/StemsPanel";
 import {
   Bell, HelpCircle, MoreHorizontal, Play, Pause, Plus,
   Download, Calendar, Upload, Music
@@ -478,35 +479,7 @@ export default function Studio() {
               <button className="w-full py-2 bg-accent hover:bg-accent/80 rounded text-xs font-medium">View Full Analysis</button>
             </div>
 
-            {/* Stems */}
-            <div className="col-span-3 bg-card rounded-xl border border-border p-5">
-              <div className="flex justify-between items-center mb-6">
-                <h3 className="font-bold text-sm">STEMS SEPARATION</h3>
-                <span className="text-[10px] text-muted-foreground">powered by LALAL.AI</span>
-              </div>
-              <div className="space-y-4 mb-6">
-                {[
-                  { l: "V", n: "Vocals", c: "text-pink-500" },
-                  { l: "D", n: "Drums", c: "text-orange-500" },
-                  { l: "B", n: "Bass", c: "text-green-400" },
-                  { l: "I", n: "Instruments", c: "text-cyan-400" },
-                  { l: "O", n: "Other", c: "text-purple-500" },
-                ].map((s, i) => (
-                  <div key={i} className="flex items-center gap-3">
-                    <div className={`w-6 h-6 rounded flex items-center justify-center text-xs font-bold bg-accent ${s.c}`}>{s.l}</div>
-                    <span className="text-sm font-medium w-20">{s.n}</span>
-                    <div className="flex-1 h-4 relative opacity-60">
-                      <svg preserveAspectRatio="none" viewBox="0 0 100 10" className="w-full h-full stroke-current fill-none" strokeWidth="1">
-                        <polyline points="0,5 10,2 20,8 30,3 40,7 50,1 60,9 70,4 80,6 90,2 100,5" className={s.c} />
-                      </svg>
-                    </div>
-                    <button className="w-6 h-6 rounded bg-accent hover:bg-accent/80 text-xs font-bold flex items-center justify-center">S</button>
-                    <button className="w-6 h-6 rounded bg-accent hover:bg-accent/80 text-xs flex items-center justify-center"><Download className="w-3 h-3" /></button>
-                  </div>
-                ))}
-              </div>
-              <button className="w-full py-2 bg-accent hover:bg-accent/80 rounded text-xs font-medium">Download All Stems</button>
-            </div>
+            <StemsPanel audioFile={audioFile} />
 
             {/* Hook Score */}
             <div className="col-span-3 bg-card rounded-xl border border-border p-5 flex flex-col items-center justify-center">
