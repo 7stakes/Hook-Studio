@@ -1,5 +1,5 @@
 import React, { useState, useRef, useCallback } from "react";
-import { Download, Play, Pause, Loader2, Zap } from "lucide-react";
+import { Download, Play, Pause, Loader2, Zap, PackageOpen } from "lucide-react";
 
 const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") ?? "";
 
@@ -27,6 +27,7 @@ export default function StemsPanel({ audioFile }: Props) {
   const [phase, setPhase] = useState<"idle" | "uploading" | "splitting" | "processing" | "done" | "error">("idle");
   const [stems, setStems] = useState<StemTrack[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [zipping, setZipping] = useState(false);
 
   const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const playingRef = useRef<{ stem: string; audio: HTMLAudioElement } | null>(null);
@@ -136,6 +137,35 @@ export default function StemsPanel({ audioFile }: Props) {
       setErrorMsg(err instanceof Error ? err.message : "Unknown error");
     }
   }, [audioFile, stopPolling, pollCheck]);
+
+  const handleDownloadAll = useCallback(async () => {
+    const ready = stems.filter((s) => s.status === "success" && s.stemUrl);
+    if (!ready.length) return;
+    setZipping(true);
+    try {
+      const payload = ready.map((s) => ({
+        name: STEM_CONFIG[s.stem]?.label.toLowerCase() ?? s.stem,
+        url: s.stemUrl!,
+      }));
+      const res = await fetch(`${BASE}/api/stems/zip`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stems: payload }),
+      });
+      if (!res.ok) throw new Error("ZIP failed");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "hooklab-stems.zip";
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      // silent — individual download links still work
+    } finally {
+      setZipping(false);
+    }
+  }, [stems]);
 
   const togglePlay = useCallback((stem: string, url: string) => {
     if (playingRef.current) {
@@ -287,8 +317,16 @@ export default function StemsPanel({ audioFile }: Props) {
 
       {/* Download all — shown when at least one stem is done */}
       {phase === "done" && stems.some((s) => s.status === "success") && (
-        <button className="w-full mt-4 py-2 bg-accent hover:bg-accent/80 rounded text-xs font-medium">
-          Download All Stems
+        <button
+          onClick={handleDownloadAll}
+          disabled={zipping}
+          className="w-full mt-4 py-2 bg-gradient-accent text-white rounded text-xs font-bold flex items-center justify-center gap-2 hover:opacity-90 transition-opacity disabled:opacity-60"
+        >
+          {zipping ? (
+            <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Zipping…</>
+          ) : (
+            <><PackageOpen className="w-3.5 h-3.5" /> Download All Stems (.zip)</>
+          )}
         </button>
       )}
 
