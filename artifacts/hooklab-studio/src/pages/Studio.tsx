@@ -1,8 +1,43 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { Sidebar } from "@/components/Sidebar";
 import { Bell, HelpCircle, MoreHorizontal, Play, Plus, Download, Calendar, ExternalLink } from "lucide-react";
 
+function seededRand(seed: number): number {
+  let t = (seed + 0x6d2b79f5) | 0;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 0xffffffff;
+}
+
+const NUM_BARS = 150;
+// Chorus is roughly 1:24–1:56 out of 4:02 → 34%–48% through the track
+const CHORUS_START = 51;
+const CHORUS_END = 72;
+
 export default function Studio() {
+  const barHeights = useMemo(() =>
+    Array.from({ length: NUM_BARS }, (_, i) => {
+      const a = seededRand(i * 17 + 3);
+      const b = seededRand(i * 7 + 11);
+      const c = seededRand(i * 31 + 5);
+      // Give the chorus region more energy
+      const inChorus = i >= CHORUS_START && i <= CHORUS_END;
+      const boost = inChorus ? 0.15 : 0;
+      return Math.min(1, 0.15 + a * 0.45 + b * 0.25 + c * 0.15 + boost);
+    }),
+  []);
+
+  // SVG dimensions
+  const svgW = 1000;
+  const svgH = 80;
+  const cx = svgH / 2;
+  const barW = 4;
+  const barGap = (svgW - NUM_BARS * barW) / (NUM_BARS - 1);
+  const maxHalf = svgH / 2 - 2; // max half-height of a bar
+
+  const chorusX1 = CHORUS_START * (barW + barGap);
+  const chorusX2 = (CHORUS_END + 1) * (barW + barGap) - barGap;
+
   return (
     <div className="min-h-screen bg-background text-foreground flex">
       <Sidebar />
@@ -57,43 +92,124 @@ export default function Studio() {
           </div>
 
           {/* Waveform Area */}
-          <div className="mb-8 bg-card rounded-xl border border-border p-6 shadow-sm">
-            <div className="flex items-center justify-between mb-2 text-xs text-muted-foreground font-medium">
-              <span>Intro</span>
-              <span>Verse 1</span>
-              <span>Pre</span>
-              <span className="text-primary px-2 py-1 bg-primary/10 rounded">Chorus</span>
-              <span>Verse 2</span>
-              <span>Chorus</span>
-              <span>Bridge</span>
-              <span>Chorus</span>
+          <div className="mb-8 bg-card rounded-xl border border-border p-4 shadow-sm">
+            {/* Section labels */}
+            <div className="flex items-center gap-4 mb-1 ml-16">
+              {[
+                { label: "Intro", pct: 0 },
+                { label: "Verse 1", pct: 12 },
+                { label: "Pre", pct: 25 },
+                { label: "Chorus", pct: 34, active: true },
+                { label: "Verse 2", pct: 48 },
+                { label: "Chorus", pct: 62 },
+                { label: "Bridge", pct: 79 },
+                { label: "Chorus", pct: 90 },
+              ].map(({ label, pct, active }) => (
+                <span
+                  key={label + pct}
+                  className={`text-xs font-medium absolute`}
+                  style={{ left: `calc(4rem + ${pct}% * (100% - 4rem) / 100)` }}
+                >
+                  {active
+                    ? <span className="text-primary">{label}</span>
+                    : <span className="text-muted-foreground">{label}</span>}
+                </span>
+              ))}
             </div>
-            <div className="flex items-center gap-4 h-24">
+            {/* Section labels row — absolute positioned inside relative container */}
+            <div className="flex items-center gap-4 h-28">
               <button className="w-12 h-12 rounded-full bg-primary flex items-center justify-center text-white shrink-0 hover:scale-105 transition-transform">
                 <Play className="w-5 h-5 ml-1" />
               </button>
               <div className="flex-1 h-full relative">
-                <div className="absolute inset-0 flex items-end gap-[2px]">
-                  {Array.from({length: 150}).map((_, i) => {
-                    const isChorus = i >= 45 && i <= 60;
-                    const height = 20 + Math.random() * 80;
-                    return (
-                      <div 
-                        key={i} 
-                        className={`flex-1 rounded-t-sm ${isChorus ? 'bg-primary' : 'bg-muted-foreground/30'}`}
-                        style={{ height: `${height}%` }}
-                      ></div>
-                    )
-                  })}
+                {/* Section labels */}
+                <div className="absolute top-0 left-0 right-0 h-5 flex pointer-events-none">
+                  {[
+                    { label: "Intro", left: "0%" },
+                    { label: "Verse 1", left: "12%" },
+                    { label: "Pre", left: "25%" },
+                    { label: "Chorus", left: "34%", active: true },
+                    { label: "Verse 2", left: "48%" },
+                    { label: "Chorus", left: "62%" },
+                    { label: "Bridge", left: "79%" },
+                    { label: "Chorus", left: "90%" },
+                  ].map(({ label, left, active }) => (
+                    <span
+                      key={label + left}
+                      className={`absolute text-[11px] font-medium -translate-x-1/2 ${active ? "text-primary" : "text-muted-foreground"}`}
+                      style={{ left }}
+                    >{label}</span>
+                  ))}
                 </div>
-                <div className="absolute top-0 bottom-0 left-[30%] right-[60%] bg-primary/20 pointer-events-none border-x border-primary/50"></div>
+                {/* SVG Waveform */}
+                <svg
+                  viewBox={`0 0 ${svgW} ${svgH}`}
+                  preserveAspectRatio="none"
+                  className="absolute inset-0 w-full h-full mt-5"
+                  style={{ marginTop: "20px", height: "calc(100% - 20px)" }}
+                >
+                  <defs>
+                    <linearGradient id="barPurple" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#a855f7" stopOpacity="0.9" />
+                      <stop offset="100%" stopColor="#6d28d9" stopOpacity="0.6" />
+                    </linearGradient>
+                    <linearGradient id="barPink" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#ff2d78" stopOpacity="1" />
+                      <stop offset="100%" stopColor="#c026d3" stopOpacity="0.8" />
+                    </linearGradient>
+                  </defs>
+
+                  {/* Chorus selection rectangle */}
+                  <rect
+                    x={chorusX1 - 2}
+                    y={1}
+                    width={chorusX2 - chorusX1 + 4}
+                    height={svgH - 2}
+                    rx={4}
+                    ry={4}
+                    fill="rgba(255,45,120,0.08)"
+                    stroke="#ff2d78"
+                    strokeWidth="1.5"
+                  />
+
+                  {/* Bars */}
+                  {barHeights.map((h, i) => {
+                    const inChorus = i >= CHORUS_START && i <= CHORUS_END;
+                    const x = i * (barW + barGap);
+                    const halfH = h * maxHalf;
+                    return (
+                      <rect
+                        key={i}
+                        x={x}
+                        y={cx - halfH}
+                        width={barW}
+                        height={halfH * 2}
+                        rx={1}
+                        ry={1}
+                        fill={inChorus ? "url(#barPink)" : "url(#barPurple)"}
+                        opacity={inChorus ? 1 : 0.75}
+                      />
+                    );
+                  })}
+                </svg>
               </div>
             </div>
-            <div className="flex justify-between mt-2 text-xs text-muted-foreground">
-              <span>0:00</span>
-              <span>1:24</span>
-              <span>1:56</span>
-              <span>4:02</span>
+            {/* Time markers */}
+            <div className="flex ml-16 mt-1 relative">
+              <div className="flex-1 relative h-4">
+                {[
+                  { label: "0:00", left: "0%" },
+                  { label: "1:24", left: "34%" },
+                  { label: "1:56", left: "48%" },
+                  { label: "4:02", left: "100%" },
+                ].map(({ label, left }) => (
+                  <span
+                    key={label}
+                    className="absolute text-[11px] text-muted-foreground -translate-x-1/2"
+                    style={{ left }}
+                  >{label}</span>
+                ))}
+              </div>
             </div>
           </div>
 
