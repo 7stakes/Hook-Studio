@@ -51,19 +51,28 @@ export default function StemsPanel({ audioFile }: Props) {
       });
       if (!res.ok) throw new Error(`Check failed: ${res.status}`);
 
-      const data = (await res.json()) as Record<string, { status: string; result?: { tracks?: Array<{ type: string; label: string; url: string }> } }>;
+      // LALAL.AI response shape:
+      // { result: { [task_id]: { status: "queued|processing|success|error", result: { tracks: [{type:"stem"|"back", url, label}] } } } }
+      const envelope = (await res.json()) as {
+        result: Record<string, {
+          status: string;
+          result?: { tracks?: Array<{ type: string; label: string; url: string }> };
+          error?: string;
+        }>;
+      };
+      const taskMap = envelope.result ?? {};
 
       const updated = tasks.map((t): StemTrack => {
-        const result = data[t.task_id];
-        if (!result) return t;
+        const taskResult = taskMap[t.task_id];
+        if (!taskResult) return t;
 
-        if (result.status === "success" && result.result?.tracks) {
-          const stemTrack = result.result.tracks.find((tr) => tr.type === "stem");
-          const backTrack = result.result.tracks.find((tr) => tr.type === "back");
+        if (taskResult.status === "success" && taskResult.result?.tracks) {
+          const stemTrack = taskResult.result.tracks.find((tr) => tr.type === "stem");
+          const backTrack = taskResult.result.tracks.find((tr) => tr.type === "back");
           return { ...t, status: "success", stemUrl: stemTrack?.url, backUrl: backTrack?.url };
         }
-        if (result.status === "error") return { ...t, status: "error", error: "Processing failed" };
-        if (result.status === "processing") return { ...t, status: "processing" };
+        if (taskResult.status === "error") return { ...t, status: "error", error: taskResult.error ?? "Processing failed" };
+        if (taskResult.status === "processing") return { ...t, status: "processing" };
         return t;
       });
 
