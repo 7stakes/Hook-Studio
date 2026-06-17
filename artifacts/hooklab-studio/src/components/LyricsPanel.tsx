@@ -14,6 +14,8 @@ export interface LyricsResponse {
   lyrics: string;
   structure: StructureSection[];
   transcript: string | null;
+  spotify_track_id: string | null;
+  isrc: string | null;
 }
 
 export interface StructureSection {

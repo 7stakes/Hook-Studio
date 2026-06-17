@@ -3,3 +3,4 @@
 - [Musixmatch lyrics integration](musixmatch-lyrics.md) — no Replit connector; key-only; real status in message.header.status_code; free plan ~30% excerpt; structure derived from most-repeated line
 - [ElevenLabs connector usage](elevenlabs-connector.md) — reached via @replit/connectors-sdk proxy (no raw key); STT scribe_v1; key needs speech_to_text scope or 401 missing_permissions
 - [Hook score & TTS pipeline](hookscore-tts.md) — OpenAI json_schema strict needs all-required+additionalProperties:false; ElevenLabs connector needs text_to_speech scope (401 missing_permissions).
+- [Songstats market data](songstats-market-data.md) — apikey header; keyed by spotify_track_id/isrc (from Musixmatch), no trending-genres endpoint; 404=not-in-DB→{found:false}; aggregate playlist/chart stats always present.

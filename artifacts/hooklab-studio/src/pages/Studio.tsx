@@ -4,6 +4,7 @@ import StemsPanel from "@/components/StemsPanel";
 import LyricsPanel, { type LyricsResponse } from "@/components/LyricsPanel";
 import HookScorePanel, { type HookScoreResult } from "@/components/HookScorePanel";
 import CreativeDirectorPanel from "@/components/CreativeDirectorPanel";
+import SongstatsPanel from "@/components/SongstatsPanel";
 import {
   Bell, HelpCircle, MoreHorizontal, Play, Pause, Plus,
   Download, Calendar, Upload, Music
@@ -545,23 +546,11 @@ export default function Studio() {
             {/* 5. AI spoken summary */}
             <CreativeDirectorPanel result={hookAnalysis} loading={hookLoading} />
 
-            <div className="col-span-4 bg-card rounded-xl border border-border p-5">
-              <div className="flex justify-between items-center mb-4">
-                <h3 className="font-bold text-sm">TREND & MARKET INSIGHTS</h3>
-                <span className="text-[10px] text-muted-foreground">powered by Songstats</span>
-              </div>
-              <div className="flex justify-between items-center mb-4">
-                <div><div className="text-xs text-muted-foreground mb-1">VIRAL POTENTIAL</div><div className="text-sm font-bold text-emerald-400">High</div></div>
-                <div><div className="text-xs text-muted-foreground mb-1">EST. STREAM POTENTIAL</div><div className="text-sm font-bold text-primary">Very High</div></div>
-              </div>
-              <div className="space-y-2">
-                <div className="text-xs font-bold text-muted-foreground">TOP TRENDING GENRES</div>
-                <div className="text-sm flex justify-between"><span className="text-primary font-medium">#1 Future Garage</span><span>↑</span></div>
-                <div className="text-sm flex justify-between text-muted-foreground"><span>#2 Melodic House</span><span>↑</span></div>
-                <div className="text-sm flex justify-between text-muted-foreground"><span>#3 Alternative R&B</span><span></span></div>
-              </div>
-              <button className="w-full mt-4 py-2 border border-border hover:bg-accent rounded text-xs font-medium">View Full Report</button>
-            </div>
+            <SongstatsPanel
+              spotifyTrackId={lyricsResult?.spotify_track_id ?? null}
+              isrc={lyricsResult?.isrc ?? null}
+              trackName={lyricsResult?.track_name ?? null}
+            />
 
             <div className="col-span-4 bg-card rounded-xl border border-border p-5">
               <div className="flex justify-between items-center mb-4">

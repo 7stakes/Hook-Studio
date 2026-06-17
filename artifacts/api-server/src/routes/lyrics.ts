@@ -39,6 +39,9 @@ interface LyricsPayload {
   lyrics: string;
   structure: StructureSection[];
   transcript: string | null;
+  // Identifiers used to bridge to market-data providers (Songstats).
+  spotify_track_id: string | null;
+  isrc: string | null;
 }
 
 // Strip Musixmatch's commercial-use disclaimer and empty noise.
@@ -152,6 +155,8 @@ interface MusixmatchTrack {
   track_name: string;
   artist_name: string;
   album_name?: string;
+  track_spotify_id?: string;
+  track_isrc?: string;
 }
 
 // Find the best matching track by title/artist and/or a snippet of lyrics text.
@@ -197,6 +202,8 @@ async function buildLyricsPayload(key: string, top: MusixmatchTrack): Promise<Ly
     lyrics: cleaned,
     structure: analyzeStructure(cleaned),
     transcript: null,
+    spotify_track_id: top.track_spotify_id?.trim() || null,
+    isrc: top.track_isrc?.trim() || null,
   };
 }
 
@@ -360,6 +367,8 @@ router.post("/lyrics/from-audio", upload.single("audio"), async (req, res): Prom
       lyrics: transcript,
       structure: analyzeStructure(transcript),
       transcript,
+      spotify_track_id: null,
+      isrc: null,
     };
     res.json(fallback);
   } catch (err) {
