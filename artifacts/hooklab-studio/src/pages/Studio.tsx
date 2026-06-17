@@ -425,7 +425,7 @@ export default function Studio() {
           <div className="grid grid-cols-12 gap-6 mb-6">
 
             {/* Lyrics */}
-            <LyricsPanel songTitle={songTitle} />
+            <LyricsPanel songTitle={songTitle} audioFile={audioFile} />
 
             {/* Mood & Genre */}
             <div className="col-span-3 bg-card rounded-xl border border-border p-5">

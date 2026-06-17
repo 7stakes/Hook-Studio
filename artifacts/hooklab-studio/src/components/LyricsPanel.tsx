@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Search, Loader2 } from "lucide-react";
+import { Search, Loader2, AudioWaveform } from "lucide-react";
 
 const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") ?? "";
 
@@ -10,28 +10,35 @@ interface StructureSection {
 }
 
 interface LyricsResponse {
-  track_name: string;
-  artist_name: string;
+  matched: boolean;
+  source: "musixmatch" | "transcript";
+  track_name: string | null;
+  artist_name: string | null;
   album_name: string | null;
   language: string | null;
   copyright: string | null;
   lyrics: string;
   structure: StructureSection[];
+  transcript: string | null;
 }
 
 interface LyricsPanelProps {
   songTitle: string;
+  audioFile: File | null;
 }
 
 type Tab = "lyrics" | "structure";
+type Phase = "idle" | "searching" | "transcribing" | "identifying";
 
-export default function LyricsPanel({ songTitle }: LyricsPanelProps) {
+export default function LyricsPanel({ songTitle, audioFile }: LyricsPanelProps) {
   const [track, setTrack] = useState(songTitle);
   const [artist, setArtist] = useState("");
   const [data, setData] = useState<LyricsResponse | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("lyrics");
+
+  const loading = phase !== "idle";
 
   React.useEffect(() => {
     setTrack(songTitle);
@@ -39,8 +46,8 @@ export default function LyricsPanel({ songTitle }: LyricsPanelProps) {
 
   const fetchLyrics = async () => {
     const t = track.trim();
-    if (!t) return;
-    setLoading(true);
+    if (!t || loading) return;
+    setPhase("searching");
     setError(null);
     try {
       const params = new URLSearchParams({ track: t });
@@ -57,13 +64,46 @@ export default function LyricsPanel({ songTitle }: LyricsPanelProps) {
       setData(null);
       setError(e instanceof Error ? e.message : "Failed to fetch lyrics");
     } finally {
-      setLoading(false);
+      setPhase("idle");
+    }
+  };
+
+  const identifyFromAudio = async () => {
+    if (!audioFile || loading) return;
+    setError(null);
+    setData(null);
+    setPhase("transcribing");
+    try {
+      const formData = new FormData();
+      formData.append("audio", audioFile);
+      // brief phase hint: server transcribes then identifies
+      setTimeout(() => setPhase((p) => (p === "transcribing" ? "identifying" : p)), 1500);
+      const res = await fetch(`${BASE}/api/lyrics/from-audio`, { method: "POST", body: formData });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(body.error || `Request failed (${res.status})`);
+      }
+      const json = (await res.json()) as LyricsResponse;
+      setData(json);
+      if (json.matched && json.track_name) {
+        setTrack(json.track_name);
+        if (json.artist_name) setArtist(json.artist_name);
+      }
+      setTab("lyrics");
+    } catch (e) {
+      setData(null);
+      setError(e instanceof Error ? e.message : "Failed to identify song from audio");
+    } finally {
+      setPhase("idle");
     }
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter") fetchLyrics();
   };
+
+  const loadingLabel =
+    phase === "transcribing" ? "Transcribing audio…" : phase === "identifying" ? "Identifying song…" : "Searching Musixmatch…";
 
   return (
     <div className="col-span-3 bg-card rounded-xl border border-border p-5 flex flex-col">
@@ -101,6 +141,20 @@ export default function LyricsPanel({ songTitle }: LyricsPanelProps) {
             Fetch
           </button>
         </div>
+        <button
+          data-testid="button-identify-audio"
+          onClick={identifyFromAudio}
+          disabled={loading || !audioFile}
+          title={audioFile ? "Transcribe & identify the uploaded track" : "Upload a track first"}
+          className="w-full px-3 py-1.5 rounded border border-primary/40 bg-primary/10 text-primary text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-primary/20 disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          {loading && (phase === "transcribing" || phase === "identifying") ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+          ) : (
+            <AudioWaveform className="w-3.5 h-3.5" />
+          )}
+          Identify from audio
+        </button>
       </div>
 
       {data && (
@@ -125,7 +179,7 @@ export default function LyricsPanel({ songTitle }: LyricsPanelProps) {
       <div className="flex-1 overflow-y-auto text-sm min-h-[180px]">
         {loading && (
           <div className="flex items-center justify-center h-full text-muted-foreground text-xs gap-2">
-            <Loader2 className="w-4 h-4 animate-spin" /> Searching Musixmatch…
+            <Loader2 className="w-4 h-4 animate-spin" /> {loadingLabel}
           </div>
         )}
 
@@ -143,10 +197,19 @@ export default function LyricsPanel({ songTitle }: LyricsPanelProps) {
 
         {!loading && !error && data && (
           <>
-            <div className="mb-3">
-              <p className="text-sm font-semibold leading-tight">{data.track_name}</p>
-              <p className="text-xs text-muted-foreground">{data.artist_name}</p>
-            </div>
+            {data.matched ? (
+              <div className="mb-3">
+                <p className="text-sm font-semibold leading-tight">{data.track_name}</p>
+                <p className="text-xs text-muted-foreground">{data.artist_name}</p>
+              </div>
+            ) : (
+              <div className="mb-3" data-testid="text-transcript-notice">
+                <p className="text-sm font-semibold leading-tight">Auto-transcription</p>
+                <p className="text-xs text-muted-foreground">
+                  Couldn&apos;t match this audio to a song — showing the raw transcript instead.
+                </p>
+              </div>
+            )}
 
             {tab === "lyrics" && (
               <pre

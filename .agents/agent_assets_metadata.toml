@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "tJduLr1AMi6f8g5LK9DFE"
+uri = "file://artifacts/api-server/_sttclip.mp3"
+type = "audio"
+title = "stt test clip"

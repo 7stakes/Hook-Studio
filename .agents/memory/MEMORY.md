@@ -1,3 +1,4 @@
 - [Archiver v8 CJS interop](archiver-v8.md) — archiver v8 uses named exports (ZipArchive), not a factory; must use createRequire + externalize in esbuild build.mjs
 - [LALAL.AI check response shape](lalal-check-response.md) — check endpoint returns { result: { [task_id]: { status, result: { tracks: [{type,label,url}] } } } } — no top-level status field
 - [Musixmatch lyrics integration](musixmatch-lyrics.md) — no Replit connector; key-only; real status in message.header.status_code; free plan ~30% excerpt; structure derived from most-repeated line
+- [ElevenLabs connector usage](elevenlabs-connector.md) — reached via @replit/connectors-sdk proxy (no raw key); STT scribe_v1; key needs speech_to_text scope or 401 missing_permissions

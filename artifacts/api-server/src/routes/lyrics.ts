@@ -1,9 +1,20 @@
 import { Router, type IRouter } from "express";
+import multer from "multer";
+import { ReplitConnectors } from "@replit/connectors-sdk";
 import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
 
 const MM_BASE = "https://api.musixmatch.com/ws/1.1";
+
+// ElevenLabs is accessed through the Replit connector proxy (blueprint: elevenlabs).
+// The SDK injects auth + handles token refresh — never cache the client.
+const connectors = new ReplitConnectors();
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 100 * 1024 * 1024 },
+});
 
 function getKey(): string {
   const k = process.env.MUSIXMATCH_API_KEY;
@@ -15,6 +26,19 @@ interface StructureSection {
   label: string;
   preview: string;
   isChorus: boolean;
+}
+
+interface LyricsPayload {
+  matched: boolean;
+  source: "musixmatch" | "transcript";
+  track_name: string | null;
+  artist_name: string | null;
+  album_name: string | null;
+  language: string | null;
+  copyright: string | null;
+  lyrics: string;
+  structure: StructureSection[];
+  transcript: string | null;
 }
 
 // Strip Musixmatch's commercial-use disclaimer and empty noise.
@@ -85,6 +109,12 @@ class MusixmatchError extends Error {
   }
 }
 
+class TranscriptionError extends Error {
+  constructor(message: string, readonly httpStatus: number) {
+    super(message);
+  }
+}
+
 // Map a Musixmatch status_code to a thrown MusixmatchError, or return on success.
 function assertMusixmatchOk(statusCode: number, call: string): void {
   if (statusCode === 200) return;
@@ -94,7 +124,6 @@ function assertMusixmatchOk(statusCode: number, call: string): void {
   if (statusCode === 429) {
     throw new MusixmatchError("Musixmatch rate limit reached — try again shortly", 429);
   }
-  // 404 from Musixmatch on a lookup means "not found"; surface as upstream issue otherwise.
   throw new MusixmatchError(`Musixmatch ${call} failed (status ${statusCode})`, 502);
 }
 
@@ -118,7 +147,121 @@ async function fetchMusixmatch<T>(url: URL, call: string): Promise<MusixmatchEnv
   return json;
 }
 
-// GET /api/lyrics?track=...&artist=...
+interface MusixmatchTrack {
+  track_id: number;
+  track_name: string;
+  artist_name: string;
+  album_name?: string;
+}
+
+// Find the best matching track by title/artist and/or a snippet of lyrics text.
+async function searchTrack(
+  key: string,
+  opts: { track?: string; artist?: string; lyrics?: string },
+): Promise<MusixmatchTrack | null> {
+  const url = new URL(`${MM_BASE}/track.search`);
+  if (opts.track) url.searchParams.set("q_track", opts.track);
+  if (opts.artist) url.searchParams.set("q_artist", opts.artist);
+  if (opts.lyrics) url.searchParams.set("q_lyrics", opts.lyrics);
+  url.searchParams.set("page_size", "1");
+  url.searchParams.set("s_track_rating", "desc");
+  url.searchParams.set("f_has_lyrics", "1");
+  url.searchParams.set("apikey", key);
+
+  const json = await fetchMusixmatch<{ track_list?: Array<{ track: MusixmatchTrack }> }>(url, "track.search");
+  return json.message.body.track_list?.[0]?.track ?? null;
+}
+
+// Fetch lyrics for a track id and build the response payload, or null if unavailable.
+async function buildLyricsPayload(key: string, top: MusixmatchTrack): Promise<LyricsPayload | null> {
+  const url = new URL(`${MM_BASE}/track.lyrics.get`);
+  url.searchParams.set("track_id", String(top.track_id));
+  url.searchParams.set("apikey", key);
+
+  const json = await fetchMusixmatch<{
+    lyrics?: { lyrics_body: string; lyrics_language?: string; lyrics_copyright?: string };
+  }>(url, "track.lyrics.get");
+
+  const lyrics = json.message.body.lyrics;
+  if (!lyrics?.lyrics_body) return null;
+
+  const cleaned = cleanLyrics(lyrics.lyrics_body);
+  return {
+    matched: true,
+    source: "musixmatch",
+    track_name: top.track_name,
+    artist_name: top.artist_name,
+    album_name: top.album_name ?? null,
+    language: lyrics.lyrics_language ?? null,
+    copyright: lyrics.lyrics_copyright ?? null,
+    lyrics: cleaned,
+    structure: analyzeStructure(cleaned),
+    transcript: null,
+  };
+}
+
+// Transcribe an audio buffer with ElevenLabs Scribe (speech-to-text).
+async function transcribeAudio(buffer: Buffer, filename: string, mimetype: string): Promise<string> {
+  const form = new FormData();
+  form.append("model_id", "scribe_v1");
+  form.append("file", new Blob([new Uint8Array(buffer)], { type: mimetype || "audio/mpeg" }), filename || "audio");
+
+  let res: Response;
+  try {
+    res = await connectors.proxy("elevenlabs", "/v1/speech-to-text", { method: "POST", body: form });
+  } catch {
+    throw new TranscriptionError("Could not reach the transcription service", 502);
+  }
+
+  if (res.status === 401 || res.status === 403) {
+    const body = (await res.json().catch(() => ({}))) as { detail?: { status?: string } };
+    if (body?.detail?.status === "missing_permissions") {
+      throw new TranscriptionError(
+        "The connected ElevenLabs key is missing the 'speech_to_text' permission — enable it in your ElevenLabs API key settings",
+        502,
+      );
+    }
+    throw new TranscriptionError("ElevenLabs authentication failed — reconnect the integration", 502);
+  }
+  if (!res.ok) {
+    throw new TranscriptionError(`Transcription failed (status ${res.status})`, 502);
+  }
+
+  const json = (await res.json().catch(() => null)) as { text?: string } | null;
+  const text = json?.text?.trim();
+  if (!text) {
+    throw new TranscriptionError("No speech could be transcribed from this audio", 422);
+  }
+  return text;
+}
+
+// Build a compact, distinctive lyric query from a transcript for q_lyrics search.
+function transcriptToQuery(transcript: string): string {
+  // Keep it short — Musixmatch q_lyrics matches on contained words.
+  return transcript.replace(/\s+/g, " ").trim().split(" ").slice(0, 12).join(" ");
+}
+
+function handleLyricsError(req: { log: typeof logger }, res: import("express").Response, err: unknown): void {
+  if (err instanceof MusixmatchError) {
+    req.log.warn({ err: err.message }, "Musixmatch request failed");
+    res.status(err.httpStatus).json({ error: err.message });
+    return;
+  }
+  if (err instanceof TranscriptionError) {
+    req.log.warn({ err: err.message }, "Transcription request failed");
+    res.status(err.httpStatus).json({ error: err.message });
+    return;
+  }
+  if (err instanceof Error && err.message.includes("MUSIXMATCH_API_KEY")) {
+    req.log.error("MUSIXMATCH_API_KEY not configured");
+    res.status(500).json({ error: "Lyrics service is not configured" });
+    return;
+  }
+  req.log.error({ err }, "Unexpected error fetching lyrics");
+  res.status(500).json({ error: "Unexpected error fetching lyrics" });
+}
+
+// GET /api/lyrics?track=...&artist=... — manual lookup by title/artist.
 router.get("/lyrics", async (req, res): Promise<void> => {
   const track = typeof req.query.track === "string" ? req.query.track.trim() : "";
   const artist = typeof req.query.artist === "string" ? req.query.artist.trim() : "";
@@ -130,68 +273,67 @@ router.get("/lyrics", async (req, res): Promise<void> => {
 
   try {
     const key = getKey();
-
-    // 1. Find the best matching track
-    const searchUrl = new URL(`${MM_BASE}/track.search`);
-    searchUrl.searchParams.set("q_track", track);
-    if (artist) searchUrl.searchParams.set("q_artist", artist);
-    searchUrl.searchParams.set("page_size", "1");
-    searchUrl.searchParams.set("s_track_rating", "desc");
-    searchUrl.searchParams.set("f_has_lyrics", "1");
-    searchUrl.searchParams.set("apikey", key);
-
-    const searchJson = await fetchMusixmatch<{
-      track_list?: Array<{ track: { track_id: number; track_name: string; artist_name: string; album_name?: string } }>;
-    }>(searchUrl, "track.search");
-
-    const top = searchJson.message.body.track_list?.[0]?.track;
+    const top = await searchTrack(key, { track, artist });
     if (!top) {
       req.log.info({ track, artist }, "No Musixmatch match found");
       res.status(404).json({ error: "No matching track found on Musixmatch" });
       return;
     }
 
-    // 2. Fetch lyrics for the matched track
-    const lyricsUrl = new URL(`${MM_BASE}/track.lyrics.get`);
-    lyricsUrl.searchParams.set("track_id", String(top.track_id));
-    lyricsUrl.searchParams.set("apikey", key);
-
-    const lyricsJson = await fetchMusixmatch<{
-      lyrics?: { lyrics_body: string; lyrics_language?: string; lyrics_copyright?: string };
-    }>(lyricsUrl, "track.lyrics.get");
-
-    const lyrics = lyricsJson.message.body.lyrics;
-    if (!lyrics?.lyrics_body) {
+    const payload = await buildLyricsPayload(key, top);
+    if (!payload) {
       res.status(404).json({ error: "Lyrics not available for this track" });
       return;
     }
 
-    const cleaned = cleanLyrics(lyrics.lyrics_body);
-
     req.log.info({ track_id: top.track_id, track: top.track_name }, "Musixmatch lyrics fetched");
-
-    res.json({
-      track_name: top.track_name,
-      artist_name: top.artist_name,
-      album_name: top.album_name ?? null,
-      language: lyrics.lyrics_language ?? null,
-      copyright: lyrics.lyrics_copyright ?? null,
-      lyrics: cleaned,
-      structure: analyzeStructure(cleaned),
-    });
+    res.json(payload);
   } catch (err) {
-    if (err instanceof MusixmatchError) {
-      req.log.warn({ err: err.message }, "Musixmatch request failed");
-      res.status(err.httpStatus).json({ error: err.message });
-      return;
+    handleLyricsError(req, res, err);
+  }
+});
+
+// POST /api/lyrics/from-audio — transcribe uploaded audio, then identify the song.
+router.post("/lyrics/from-audio", upload.single("audio"), async (req, res): Promise<void> => {
+  const file = req.file;
+  if (!file) {
+    res.status(400).json({ error: "No audio file provided" });
+    return;
+  }
+
+  try {
+    const key = getKey();
+
+    const transcript = await transcribeAudio(file.buffer, file.originalname, file.mimetype);
+    req.log.info({ chars: transcript.length }, "Audio transcribed");
+
+    const top = await searchTrack(key, { lyrics: transcriptToQuery(transcript) });
+    if (top) {
+      const payload = await buildLyricsPayload(key, top);
+      if (payload) {
+        req.log.info({ track_id: top.track_id, track: top.track_name }, "Identified song from audio");
+        res.json(payload);
+        return;
+      }
     }
-    if (err instanceof Error && err.message.includes("MUSIXMATCH_API_KEY")) {
-      req.log.error("MUSIXMATCH_API_KEY not configured");
-      res.status(500).json({ error: "Lyrics service is not configured" });
-      return;
-    }
-    req.log.error({ err }, "Unexpected error fetching lyrics");
-    res.status(500).json({ error: "Unexpected error fetching lyrics" });
+
+    // No confident match — return the raw transcription so the user still gets value.
+    req.log.info("No Musixmatch match for transcript; returning raw transcription");
+    const fallback: LyricsPayload = {
+      matched: false,
+      source: "transcript",
+      track_name: null,
+      artist_name: null,
+      album_name: null,
+      language: null,
+      copyright: null,
+      lyrics: transcript,
+      structure: analyzeStructure(transcript),
+      transcript,
+    };
+    res.json(fallback);
+  } catch (err) {
+    handleLyricsError(req, res, err);
   }
 });
 
