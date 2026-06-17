@@ -46,14 +46,42 @@ function compact(n: number | null | undefined): string {
   return String(Math.round(n));
 }
 
+const MOCK_STATS: TrackStats = {
+  found: true,
+  songstats_track_id: "mock-track",
+  title: "Running Back To You",
+  artists: ["Demo Artist"],
+  release_date: "2025-02-14",
+  site_url: "https://songstats.com",
+  avatar: null,
+  spotify: {
+    streams_total: 12_400_000,
+    popularity: 78,
+    playlists_total: 1_240,
+    playlist_reach_total: 8_900_000,
+    charts_total: 42,
+  },
+  tiktok: { videos_total: 18_500, views_total: 34_200_000, engagement_rate: 6.4 },
+  youtube: { views_total: 5_600_000 },
+  shazam: { count: 213_000 },
+  total_playlists: 1_240,
+  total_charts: 42,
+  trend: { window_days: 28, streams_delta: 1_850_000, streams_pct: 17.5 },
+};
+
 export default function SongstatsPanel({ spotifyTrackId, isrc, trackName }: SongstatsPanelProps) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [data, setData] = useState<TrackStats | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<"live" | "mock">("live");
 
   const identifier = spotifyTrackId || isrc;
 
   useEffect(() => {
+    if (mode === "mock") {
+      return;
+    }
+
     if (!identifier) {
       setPhase("idle");
       setData(null);
@@ -103,19 +131,36 @@ export default function SongstatsPanel({ spotifyTrackId, isrc, trackName }: Song
       cancelled = true;
       controller.abort();
     };
-  }, [identifier, spotifyTrackId, isrc]);
+  }, [identifier, spotifyTrackId, isrc, mode]);
 
-  const trend = data?.trend ?? null;
+  const isMock = mode === "mock";
+  const effPhase: Phase = isMock ? "ready" : phase;
+  const effData = isMock ? MOCK_STATS : data;
+  const trend = effData?.trend ?? null;
   const trendUp = trend ? trend.streams_pct >= 0 : true;
 
   return (
     <div className="col-span-4 bg-card rounded-xl border border-border p-5" data-testid="songstats-panel">
       <div className="flex justify-between items-center mb-4">
         <h3 className="font-bold text-sm">TREND &amp; MARKET INSIGHTS</h3>
-        <span className="text-[10px] text-muted-foreground">powered by Songstats</span>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setMode((m) => (m === "live" ? "mock" : "live"))}
+            data-testid="button-toggle-songstats-mock"
+            title="Demo toggle: switch between live Songstats data and a sample dataset"
+            className={`text-[10px] font-medium px-2 py-0.5 rounded-full border transition-colors ${
+              isMock
+                ? "border-primary/50 bg-primary/15 text-primary"
+                : "border-border text-muted-foreground hover:bg-accent"
+            }`}
+          >
+            {isMock ? "Mock" : "Live"}
+          </button>
+          <span className="text-[10px] text-muted-foreground">powered by Songstats</span>
+        </div>
       </div>
 
-      {phase === "idle" && (
+      {effPhase === "idle" && (
         <div className="flex flex-col items-center justify-center text-center gap-2 py-10 px-2" data-testid="songstats-idle">
           <BarChart3 className="w-5 h-5 text-muted-foreground" />
           <p className="text-xs text-muted-foreground">
@@ -124,21 +169,21 @@ export default function SongstatsPanel({ spotifyTrackId, isrc, trackName }: Song
         </div>
       )}
 
-      {phase === "loading" && (
+      {effPhase === "loading" && (
         <div className="flex flex-col items-center justify-center text-muted-foreground text-xs gap-2 py-10" data-testid="songstats-loading">
           <Loader2 className="w-5 h-5 animate-spin" />
           Loading market data…
         </div>
       )}
 
-      {phase === "error" && (
+      {effPhase === "error" && (
         <div className="flex flex-col items-center justify-center text-center text-xs text-muted-foreground gap-2 py-10 px-2" data-testid="songstats-error">
           <AlertCircle className="w-5 h-5 text-rose-400" />
           {error}
         </div>
       )}
 
-      {phase === "notfound" && (
+      {effPhase === "notfound" && (
         <div className="flex flex-col items-center justify-center text-center gap-2 py-10 px-2" data-testid="songstats-notfound">
           <BarChart3 className="w-5 h-5 text-muted-foreground" />
           <p className="text-xs text-muted-foreground">
@@ -148,19 +193,19 @@ export default function SongstatsPanel({ spotifyTrackId, isrc, trackName }: Song
         </div>
       )}
 
-      {phase === "ready" && data && (
+      {effPhase === "ready" && effData && (
         <div data-testid="songstats-data">
           <div className="flex justify-between items-start mb-4">
             <div>
               <div className="text-xs text-muted-foreground mb-1">SPOTIFY STREAMS</div>
               <div className="text-lg font-bold text-primary" data-testid="text-streams">
-                {compact(data.spotify?.streams_total)}
+                {compact(effData.spotify?.streams_total)}
               </div>
             </div>
             <div className="text-right">
               <div className="text-xs text-muted-foreground mb-1">POPULARITY</div>
               <div className="text-lg font-bold text-emerald-400" data-testid="text-popularity">
-                {data.spotify?.popularity ?? "—"}
+                {effData.spotify?.popularity ?? "—"}
                 <span className="text-xs text-muted-foreground font-normal">/100</span>
               </div>
             </div>
@@ -179,15 +224,15 @@ export default function SongstatsPanel({ spotifyTrackId, isrc, trackName }: Song
           )}
 
           <div className="grid grid-cols-2 gap-3 mb-4">
-            <Stat label="Playlists" value={compact(data.total_playlists)} />
-            <Stat label="Chart Entries" value={compact(data.total_charts)} />
-            <Stat label="TikTok Views" value={compact(data.tiktok?.views_total)} />
-            <Stat label="Shazams" value={compact(data.shazam?.count)} />
+            <Stat label="Playlists" value={compact(effData.total_playlists)} />
+            <Stat label="Chart Entries" value={compact(effData.total_charts)} />
+            <Stat label="TikTok Views" value={compact(effData.tiktok?.views_total)} />
+            <Stat label="Shazams" value={compact(effData.shazam?.count)} />
           </div>
 
-          {data.site_url && (
+          {effData.site_url && (
             <a
-              href={data.site_url}
+              href={effData.site_url}
               target="_blank"
               rel="noopener noreferrer"
               data-testid="link-full-report"
