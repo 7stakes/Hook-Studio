@@ -196,12 +196,14 @@ export default function StemsPanel({ audioFile, onVocalStem }: Props) {
 
   const isActive = phase !== "idle";
 
-  const stemOrder = ["vocals", "drum", "bass", "electric_guitar"];
+  // Only the vocal stem is separated (see api-server stems route) — it is all the
+  // app needs, and a single stem saves LALAL.AI processing minutes.
+  const stemOrder = ["vocals"];
 
   return (
     <div className="col-span-3 bg-card rounded-xl border border-border p-5 flex flex-col">
       <div className="flex justify-between items-center mb-4">
-        <h3 className="font-bold text-sm">STEMS SEPARATION</h3>
+        <h3 className="font-bold text-sm">VOCAL ISOLATION</h3>
         <span className="text-[10px] text-muted-foreground">powered by LALAL.AI</span>
       </div>
 
@@ -218,10 +220,10 @@ export default function StemsPanel({ audioFile, onVocalStem }: Props) {
             className="w-full py-2 bg-gradient-accent text-white rounded text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90 transition-opacity"
           >
             <Zap className="w-3.5 h-3.5" />
-            {audioFile ? "Separate Stems" : "Upload audio first"}
+            {audioFile ? "Isolate Vocals" : "Upload audio first"}
           </button>
           {!audioFile && (
-            <p className="text-[10px] text-muted-foreground text-center mt-1">Upload an audio file to enable stem separation</p>
+            <p className="text-[10px] text-muted-foreground text-center mt-1">Upload an audio file to isolate the vocal stem</p>
           )}
         </div>
       )}
@@ -335,7 +337,7 @@ export default function StemsPanel({ audioFile, onVocalStem }: Props) {
           {zipping ? (
             <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Zipping…</>
           ) : (
-            <><PackageOpen className="w-3.5 h-3.5" /> Download All Stems (.zip)</>
+            <><PackageOpen className="w-3.5 h-3.5" /> Download Vocal Stem (.zip)</>
           )}
         </button>
       )}

@@ -17,7 +17,9 @@ const upload = multer({
 const LALAL_BASE = "https://www.lalal.ai";
 
 type StemName = "vocals" | "drum" | "bass" | "electric_guitar";
-const STEMS: StemName[] = ["vocals", "drum", "bass", "electric_guitar"];
+// Only separate the vocal stem — that is all the app uses (lyric identification
+// + hook analysis), and requesting a single stem saves LALAL.AI processing minutes.
+const STEMS: StemName[] = ["vocals"];
 
 function getKey(): string {
   const k = process.env.LALAL_API_KEY;
