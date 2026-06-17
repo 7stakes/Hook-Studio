@@ -200,12 +200,10 @@ async function buildLyricsPayload(key: string, top: MusixmatchTrack): Promise<Ly
   };
 }
 
-// Transcribe an audio buffer with ElevenLabs Scribe (speech-to-text).
-async function transcribeAudio(buffer: Buffer, filename: string, mimetype: string): Promise<string> {
-  const form = new FormData();
-  form.append("model_id", "scribe_v1");
-  form.append("file", new Blob([new Uint8Array(buffer)], { type: mimetype || "audio/mpeg" }), filename || "audio");
-
+// Run an ElevenLabs Scribe (speech-to-text) request and return the transcript.
+// The caller builds the FormData with either a `file` (uploaded bytes) or a
+// `cloud_storage_url` (a public URL ElevenLabs fetches itself).
+async function runScribe(form: FormData): Promise<string> {
   let res: Response;
   try {
     res = await connectors.proxy("elevenlabs", "/v1/speech-to-text", { method: "POST", body: form });
@@ -223,6 +221,12 @@ async function transcribeAudio(buffer: Buffer, filename: string, mimetype: strin
     }
     throw new TranscriptionError("ElevenLabs authentication failed — reconnect the integration", 502);
   }
+  if (res.status === 413) {
+    throw new TranscriptionError(
+      "The audio is too large to transcribe directly — separate the stems first and identify from the vocal track",
+      413,
+    );
+  }
   if (!res.ok) {
     throw new TranscriptionError(`Transcription failed (status ${res.status})`, 502);
   }
@@ -233,6 +237,24 @@ async function transcribeAudio(buffer: Buffer, filename: string, mimetype: strin
     throw new TranscriptionError("No speech could be transcribed from this audio", 422);
   }
   return text;
+}
+
+// Transcribe an uploaded audio buffer by uploading the bytes to ElevenLabs.
+async function transcribeAudio(buffer: Buffer, filename: string, mimetype: string): Promise<string> {
+  const form = new FormData();
+  form.append("model_id", "scribe_v1");
+  form.append("file", new Blob([new Uint8Array(buffer)], { type: mimetype || "audio/mpeg" }), filename || "audio");
+  return runScribe(form);
+}
+
+// Transcribe a remote audio URL (e.g. a separated vocal stem) by handing the
+// URL to ElevenLabs as cloud_storage_url. This avoids routing large audio
+// through the connector proxy, which caps request body size (returns 413).
+async function transcribeFromUrl(url: string): Promise<string> {
+  const form = new FormData();
+  form.append("model_id", "scribe_v1");
+  form.append("cloud_storage_url", url);
+  return runScribe(form);
 }
 
 // Build a compact, distinctive lyric query from a transcript for q_lyrics search.
@@ -293,23 +315,6 @@ router.get("/lyrics", async (req, res): Promise<void> => {
   }
 });
 
-// Download a remote audio URL (e.g. a separated vocal stem) into a buffer.
-async function fetchAudioFromUrl(url: string): Promise<{ buffer: Buffer; filename: string; mimetype: string }> {
-  let res: Response;
-  try {
-    res = await fetch(url);
-  } catch {
-    throw new TranscriptionError("Could not download the vocal stem for transcription", 502);
-  }
-  if (!res.ok) {
-    throw new TranscriptionError(`Could not download the vocal stem (status ${res.status})`, 502);
-  }
-  const mimetype = res.headers.get("content-type")?.split(";")[0]?.trim() || "audio/mpeg";
-  const buffer = Buffer.from(await res.arrayBuffer());
-  const filename = new URL(url).pathname.split("/").pop() || "vocal-stem";
-  return { buffer, filename, mimetype };
-}
-
 // POST /api/lyrics/from-audio — transcribe audio (uploaded file or a remote
 // stem URL), then identify the song.
 router.post("/lyrics/from-audio", upload.single("audio"), async (req, res): Promise<void> => {
@@ -324,12 +329,13 @@ router.post("/lyrics/from-audio", upload.single("audio"), async (req, res): Prom
   try {
     const key = getKey();
 
-    const source = file
-      ? { buffer: file.buffer, filename: file.originalname, mimetype: file.mimetype }
-      : await fetchAudioFromUrl(audioUrl);
-
-    const transcript = await transcribeAudio(source.buffer, source.filename, source.mimetype);
-    req.log.info({ chars: transcript.length, source: file ? "upload" : "stem" }, "Audio transcribed");
+    // Prefer the stem URL when provided: it is cleaner audio and ElevenLabs
+    // fetches it directly (cloud_storage_url), avoiding the connector proxy's
+    // request-body cap. Fall back to the uploaded file otherwise.
+    const transcript = audioUrl
+      ? await transcribeFromUrl(audioUrl)
+      : await transcribeAudio(file!.buffer, file!.originalname, file!.mimetype);
+    req.log.info({ chars: transcript.length, source: audioUrl ? "stem" : "upload" }, "Audio transcribed");
 
     const top = await searchTrack(key, { lyrics: transcriptToQuery(transcript) });
     if (top) {
