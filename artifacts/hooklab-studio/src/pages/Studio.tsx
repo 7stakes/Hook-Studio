@@ -5,6 +5,7 @@ import LyricsPanel, { type LyricsResponse } from "@/components/LyricsPanel";
 import HookScorePanel, { type HookScoreResult } from "@/components/HookScorePanel";
 import CreativeDirectorPanel from "@/components/CreativeDirectorPanel";
 import SongstatsPanel from "@/components/SongstatsPanel";
+import { analyzeAudio } from "@/lib/audioAnalysis";
 import {
   Bell, HelpCircle, MoreHorizontal, Play, Pause, Plus,
   Download, Calendar, Upload, Music
@@ -31,6 +32,8 @@ export default function Studio() {
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [songTitle, setSongTitle] = useState("Running Back To You");
   const [duration, setDuration] = useState(242);
+  const [bpm, setBpm] = useState<number | null>(null);
+  const [musicalKey, setMusicalKey] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -90,6 +93,7 @@ export default function Studio() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const animFrameRef = useRef<number>(0);
   const objectUrlRef = useRef<string | null>(null);
+  const analysisRunRef = useRef(0);
 
   useEffect(() => {
     return () => {
@@ -111,6 +115,8 @@ export default function Studio() {
   const handleFile = useCallback(async (file: File) => {
     if (!file.type.startsWith("audio/")) return;
 
+    const runId = ++analysisRunRef.current;
+
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.src = "";
@@ -123,6 +129,8 @@ export default function Studio() {
     setCurrentTime(0);
     setIsPlaying(false);
     setRealWaveform(null);
+    setBpm(null);
+    setMusicalKey(null);
     setHookAnalysis(null);
     setHookError(null);
 
@@ -158,12 +166,18 @@ export default function Studio() {
         }
         return peak;
       });
+      if (analysisRunRef.current !== runId) return;
       const globalPeak = Math.max(...bars, 0.001);
       setRealWaveform(bars.map((v) => v / globalPeak));
+
+      const { key, bpm: detectedBpm } = await analyzeAudio(decoded);
+      if (analysisRunRef.current !== runId) return;
+      setMusicalKey(key);
+      setBpm(detectedBpm);
     } catch {
       // fallback: keep demo waveform
     }
-    setIsProcessing(false);
+    if (analysisRunRef.current === runId) setIsProcessing(false);
   }, []);
 
   const togglePlay = useCallback(() => {
@@ -285,17 +299,16 @@ export default function Studio() {
                     ? <>
                         <span className="text-foreground font-medium">{audioFile!.name.split(".").pop()?.toUpperCase()} file</span>
                         <span>•</span>
-                        <span>{formatTime(duration)}</span>
-                        {isProcessing && <span className="text-primary animate-pulse ml-1">Analyzing...</span>}
+                        <span data-testid="text-key">{isProcessing ? "Detecting key…" : (musicalKey ?? "Key —")}</span>
+                        <span>•</span>
+                        <span data-testid="text-bpm">{isProcessing ? "Detecting BPM…" : (bpm ? `${bpm} BPM` : "BPM —")}</span>
+                        <span>•</span>
+                        <span data-testid="text-duration">{formatTime(duration)}</span>
                       </>
                     : <>
-                        <span className="text-foreground font-medium">Artist Name</span>
+                        <span className="text-foreground font-medium">Upload a track</span>
                         <span>•</span>
-                        <span>B Minor</span>
-                        <span>•</span>
-                        <span>124 BPM</span>
-                        <span>•</span>
-                        <span>4:02</span>
+                        <span>key, tempo &amp; length detected automatically</span>
                       </>
                   }
                 </div>
@@ -601,7 +614,7 @@ export default function Studio() {
             <div className="h-8 w-px bg-border"></div>
             <div>
               <div className="text-[10px] font-bold text-muted-foreground tracking-wider mb-0.5">BPM SUGGESTION</div>
-              <div className="text-xs font-medium">124 <span className="text-muted-foreground">→</span> 62 <span className="text-muted-foreground">(Half-time)</span></div>
+              <div className="text-xs font-medium">{bpm ?? 124} <span className="text-muted-foreground">→</span> {Math.round((bpm ?? 124) / 2)} <span className="text-muted-foreground">(Half-time)</span></div>
             </div>
             <div className="h-8 w-px bg-border"></div>
             <div>
