@@ -259,7 +259,7 @@ export default function Studio() {
           onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile(f); e.target.value = ""; }}
         />
 
-        <main className="flex-1 p-8 overflow-y-auto brand-scroll">
+        <main className="flex-1 p-8 overflow-y-auto">
 
           {/* Song Header */}
           <div className="flex items-center justify-between mb-6">

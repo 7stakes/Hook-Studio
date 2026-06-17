@@ -201,7 +201,7 @@ export default function LyricsPanel({ songTitle, audioFile, vocalStemUrl, onResu
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto text-sm min-h-[180px]">
+      <div className="flex-1 overflow-y-auto text-sm min-h-[180px] max-h-[320px]">
         {loading && (
           <div className="flex items-center justify-center h-full text-muted-foreground text-xs gap-2">
             <Loader2 className="w-4 h-4 animate-spin" /> {loadingLabel}
