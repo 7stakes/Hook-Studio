@@ -293,19 +293,43 @@ router.get("/lyrics", async (req, res): Promise<void> => {
   }
 });
 
-// POST /api/lyrics/from-audio — transcribe uploaded audio, then identify the song.
+// Download a remote audio URL (e.g. a separated vocal stem) into a buffer.
+async function fetchAudioFromUrl(url: string): Promise<{ buffer: Buffer; filename: string; mimetype: string }> {
+  let res: Response;
+  try {
+    res = await fetch(url);
+  } catch {
+    throw new TranscriptionError("Could not download the vocal stem for transcription", 502);
+  }
+  if (!res.ok) {
+    throw new TranscriptionError(`Could not download the vocal stem (status ${res.status})`, 502);
+  }
+  const mimetype = res.headers.get("content-type")?.split(";")[0]?.trim() || "audio/mpeg";
+  const buffer = Buffer.from(await res.arrayBuffer());
+  const filename = new URL(url).pathname.split("/").pop() || "vocal-stem";
+  return { buffer, filename, mimetype };
+}
+
+// POST /api/lyrics/from-audio — transcribe audio (uploaded file or a remote
+// stem URL), then identify the song.
 router.post("/lyrics/from-audio", upload.single("audio"), async (req, res): Promise<void> => {
   const file = req.file;
-  if (!file) {
-    res.status(400).json({ error: "No audio file provided" });
+  const audioUrl = typeof req.body?.audioUrl === "string" ? req.body.audioUrl.trim() : "";
+
+  if (!file && !audioUrl) {
+    res.status(400).json({ error: "No audio file or stem URL provided" });
     return;
   }
 
   try {
     const key = getKey();
 
-    const transcript = await transcribeAudio(file.buffer, file.originalname, file.mimetype);
-    req.log.info({ chars: transcript.length }, "Audio transcribed");
+    const source = file
+      ? { buffer: file.buffer, filename: file.originalname, mimetype: file.mimetype }
+      : await fetchAudioFromUrl(audioUrl);
+
+    const transcript = await transcribeAudio(source.buffer, source.filename, source.mimetype);
+    req.log.info({ chars: transcript.length, source: file ? "upload" : "stem" }, "Audio transcribed");
 
     const top = await searchTrack(key, { lyrics: transcriptToQuery(transcript) });
     if (top) {

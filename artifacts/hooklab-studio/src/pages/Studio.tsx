@@ -37,6 +37,7 @@ export default function Studio() {
   const [isDragging, setIsDragging] = useState(false);
 
   const [lyricsResult, setLyricsResult] = useState<LyricsResponse | null>(null);
+  const [vocalStemUrl, setVocalStemUrl] = useState<string | null>(null);
   const [hookAnalysis, setHookAnalysis] = useState<HookScoreResult | null>(null);
   const [hookLoading, setHookLoading] = useState(false);
   const [hookError, setHookError] = useState<string | null>(null);
@@ -47,6 +48,10 @@ export default function Studio() {
     setLyricsResult(r);
     setHookAnalysis(null);
     setHookError(null);
+  }, []);
+
+  const handleVocalStem = useCallback((url: string | null) => {
+    setVocalStemUrl(url);
   }, []);
 
   const analyzeHook = useCallback(async () => {
@@ -482,10 +487,15 @@ export default function Studio() {
           <div className="grid grid-cols-12 gap-6 mb-6">
 
             {/* 1. Stem separation */}
-            <StemsPanel audioFile={audioFile} />
+            <StemsPanel audioFile={audioFile} onVocalStem={handleVocalStem} />
 
             {/* 2. Lyrics & structure */}
-            <LyricsPanel songTitle={songTitle} audioFile={audioFile} onResult={handleLyricsResult} />
+            <LyricsPanel
+              songTitle={songTitle}
+              audioFile={audioFile}
+              vocalStemUrl={vocalStemUrl}
+              onResult={handleLyricsResult}
+            />
 
             {/* 3. Mood & Genre (sample data) */}
             <div className="col-span-3 bg-card rounded-xl border border-border p-5">

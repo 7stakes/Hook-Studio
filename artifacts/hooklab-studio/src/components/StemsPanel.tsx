@@ -21,9 +21,10 @@ const STEM_CONFIG: Record<string, { label: string; letter: string; color: string
 
 interface Props {
   audioFile: File | null;
+  onVocalStem?: (url: string | null) => void;
 }
 
-export default function StemsPanel({ audioFile }: Props) {
+export default function StemsPanel({ audioFile, onVocalStem }: Props) {
   const [phase, setPhase] = useState<"idle" | "uploading" | "splitting" | "processing" | "done" | "error">("idle");
   const [stems, setStems] = useState<StemTrack[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -32,6 +33,15 @@ export default function StemsPanel({ audioFile }: Props) {
   const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const playingRef = useRef<{ stem: string; audio: HTMLAudioElement } | null>(null);
   const [playingStem, setPlayingStem] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    const vocals = stems.find((s) => s.stem === "vocals");
+    onVocalStem?.(vocals?.status === "success" && vocals.stemUrl ? vocals.stemUrl : null);
+  }, [stems, onVocalStem]);
+
+  React.useEffect(() => {
+    onVocalStem?.(null);
+  }, [audioFile, onVocalStem]);
 
   const stopPolling = useCallback(() => {
     if (pollTimerRef.current) {

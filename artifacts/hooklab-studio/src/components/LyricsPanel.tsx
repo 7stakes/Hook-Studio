@@ -25,13 +25,14 @@ export interface StructureSection {
 interface LyricsPanelProps {
   songTitle: string;
   audioFile: File | null;
+  vocalStemUrl?: string | null;
   onResult?: (result: LyricsResponse | null) => void;
 }
 
 type Tab = "lyrics" | "structure";
 type Phase = "idle" | "searching" | "transcribing" | "identifying";
 
-export default function LyricsPanel({ songTitle, audioFile, onResult }: LyricsPanelProps) {
+export default function LyricsPanel({ songTitle, audioFile, vocalStemUrl, onResult }: LyricsPanelProps) {
   const [track, setTrack] = useState(songTitle);
   const [artist, setArtist] = useState("");
   const [data, setData] = useState<LyricsResponse | null>(null);
@@ -79,13 +80,19 @@ export default function LyricsPanel({ songTitle, audioFile, onResult }: LyricsPa
   };
 
   const identifyFromAudio = async () => {
-    if (!audioFile || loading) return;
+    if ((!audioFile && !vocalStemUrl) || loading) return;
     setError(null);
     setData(null);
     setPhase("transcribing");
     try {
       const formData = new FormData();
-      formData.append("audio", audioFile);
+      // Prefer the separated vocal stem — smaller payload and cleaner audio
+      // gives much more accurate transcription than the full mix.
+      if (vocalStemUrl) {
+        formData.append("audioUrl", vocalStemUrl);
+      } else if (audioFile) {
+        formData.append("audio", audioFile);
+      }
       // brief phase hint: server transcribes then identifies
       setTimeout(() => setPhase((p) => (p === "transcribing" ? "identifying" : p)), 1500);
       const res = await fetch(`${BASE}/api/lyrics/from-audio`, { method: "POST", body: formData });
@@ -154,8 +161,14 @@ export default function LyricsPanel({ songTitle, audioFile, onResult }: LyricsPa
         <button
           data-testid="button-identify-audio"
           onClick={identifyFromAudio}
-          disabled={loading || !audioFile}
-          title={audioFile ? "Transcribe & identify the uploaded track" : "Upload a track first"}
+          disabled={loading || (!audioFile && !vocalStemUrl)}
+          title={
+            vocalStemUrl
+              ? "Transcribe & identify from the separated vocal stem (most accurate)"
+              : audioFile
+                ? "Separate stems first for best accuracy, or identify from the full mix"
+                : "Upload a track first"
+          }
           className="w-full px-3 py-1.5 rounded border border-primary/40 bg-primary/10 text-primary text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-primary/20 disabled:opacity-40 disabled:cursor-not-allowed"
         >
           {loading && (phase === "transcribing" || phase === "identifying") ? (
@@ -163,7 +176,7 @@ export default function LyricsPanel({ songTitle, audioFile, onResult }: LyricsPa
           ) : (
             <AudioWaveform className="w-3.5 h-3.5" />
           )}
-          Identify from audio
+          {vocalStemUrl ? "Identify from vocal stem" : "Identify from audio"}
         </button>
       </div>
 
