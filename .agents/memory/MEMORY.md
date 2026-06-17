@@ -2,3 +2,4 @@
 - [LALAL.AI check response shape](lalal-check-response.md) — check endpoint returns { result: { [task_id]: { status, result: { tracks: [{type,label,url}] } } } } — no top-level status field
 - [Musixmatch lyrics integration](musixmatch-lyrics.md) — no Replit connector; key-only; real status in message.header.status_code; free plan ~30% excerpt; structure derived from most-repeated line
 - [ElevenLabs connector usage](elevenlabs-connector.md) — reached via @replit/connectors-sdk proxy (no raw key); STT scribe_v1; key needs speech_to_text scope or 401 missing_permissions
+- [Hook score & TTS pipeline](hookscore-tts.md) — OpenAI json_schema strict needs all-required+additionalProperties:false; ElevenLabs connector needs text_to_speech scope (401 missing_permissions).

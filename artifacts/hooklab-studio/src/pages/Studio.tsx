@@ -1,7 +1,9 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { Sidebar } from "@/components/Sidebar";
 import StemsPanel from "@/components/StemsPanel";
-import LyricsPanel from "@/components/LyricsPanel";
+import LyricsPanel, { type LyricsResponse } from "@/components/LyricsPanel";
+import HookScorePanel, { type HookScoreResult } from "@/components/HookScorePanel";
+import CreativeDirectorPanel from "@/components/CreativeDirectorPanel";
 import {
   Bell, HelpCircle, MoreHorizontal, Play, Pause, Plus,
   Download, Calendar, Upload, Music
@@ -34,9 +36,60 @@ export default function Studio() {
   const [realWaveform, setRealWaveform] = useState<number[] | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
+  const [lyricsResult, setLyricsResult] = useState<LyricsResponse | null>(null);
+  const [hookAnalysis, setHookAnalysis] = useState<HookScoreResult | null>(null);
+  const [hookLoading, setHookLoading] = useState(false);
+  const [hookError, setHookError] = useState<string | null>(null);
+
+  const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") ?? "";
+
+  const handleLyricsResult = useCallback((r: LyricsResponse | null) => {
+    setLyricsResult(r);
+    setHookAnalysis(null);
+    setHookError(null);
+  }, []);
+
+  const analyzeHook = useCallback(async () => {
+    if (!lyricsResult || !lyricsResult.lyrics.trim() || hookLoading) return;
+    setHookLoading(true);
+    setHookError(null);
+    try {
+      const res = await fetch(`${BASE}/api/hook-score`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          lyrics: lyricsResult.lyrics,
+          trackName: lyricsResult.track_name ?? songTitle,
+          artistName: lyricsResult.artist_name ?? undefined,
+          matched: lyricsResult.matched,
+          structure: lyricsResult.structure,
+        }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(body.error || `Request failed (${res.status})`);
+      }
+      const data = (await res.json()) as HookScoreResult;
+      setHookAnalysis(data);
+    } catch (e) {
+      setHookError(e instanceof Error ? e.message : "Could not analyze the hook");
+    } finally {
+      setHookLoading(false);
+    }
+  }, [lyricsResult, hookLoading, BASE, songTitle]);
+
+  const canAnalyze = !!lyricsResult && !!lyricsResult.lyrics.trim();
+
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const animFrameRef = useRef<number>(0);
+  const objectUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
+    };
+  }, []);
 
   const demoWaveform = useMemo(() =>
     Array.from({ length: NUM_BARS }, (_, i) => {
@@ -64,8 +117,12 @@ export default function Studio() {
     setCurrentTime(0);
     setIsPlaying(false);
     setRealWaveform(null);
+    setHookAnalysis(null);
+    setHookError(null);
 
+    if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
     const objectUrl = URL.createObjectURL(file);
+    objectUrlRef.current = objectUrl;
     const audio = new Audio(objectUrl);
     audioRef.current = audio;
 
@@ -424,14 +481,17 @@ export default function Studio() {
           {/* Analysis panels grid */}
           <div className="grid grid-cols-12 gap-6 mb-6">
 
-            {/* Lyrics */}
-            <LyricsPanel songTitle={songTitle} audioFile={audioFile} />
+            {/* 1. Stem separation */}
+            <StemsPanel audioFile={audioFile} />
 
-            {/* Mood & Genre */}
+            {/* 2. Lyrics & structure */}
+            <LyricsPanel songTitle={songTitle} audioFile={audioFile} onResult={handleLyricsResult} />
+
+            {/* 3. Mood & Genre (sample data) */}
             <div className="col-span-3 bg-card rounded-xl border border-border p-5">
               <div className="flex justify-between items-center mb-6">
                 <h3 className="font-bold text-sm">MOOD & GENRE</h3>
-                <span className="text-[10px] text-muted-foreground">powered by cyanite</span>
+                <span className="text-[10px] text-muted-foreground">sample data</span>
               </div>
               <div className="flex flex-wrap gap-2 mb-6">
                 <span className="px-3 py-1 bg-accent rounded-full text-xs font-medium">Melancholic <span className="text-muted-foreground">87%</span></span>
@@ -460,57 +520,20 @@ export default function Studio() {
               <button className="w-full py-2 bg-accent hover:bg-accent/80 rounded text-xs font-medium">View Full Analysis</button>
             </div>
 
-            <StemsPanel audioFile={audioFile} />
-
-            {/* Hook Score */}
-            <div className="col-span-3 bg-card rounded-xl border border-border p-5 flex flex-col items-center justify-center">
-              <h3 className="font-bold text-sm mb-6 self-start w-full text-center">OVERALL HOOK SCORE</h3>
-              <div className="relative w-32 h-32 mb-6">
-                <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
-                  <circle cx="50" cy="50" r="45" fill="none" stroke="currentColor" strokeWidth="8" className="text-accent" />
-                  <circle cx="50" cy="50" r="45" fill="none" stroke="url(#scoreGrad)" strokeWidth="8" strokeDasharray="283" strokeDashoffset="22" className="drop-shadow-[0_0_8px_rgba(255,45,120,0.5)]" />
-                  <defs>
-                    <linearGradient id="scoreGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#ff2d78" />
-                      <stop offset="100%" stopColor="#8b5cf6" />
-                    </linearGradient>
-                  </defs>
-                </svg>
-                <div className="absolute inset-0 flex items-center justify-center flex-col">
-                  <span className="text-3xl font-bold">92</span>
-                  <span className="text-[10px] text-muted-foreground">/100</span>
-                </div>
-              </div>
-              <div className="text-emerald-400 text-sm font-bold bg-emerald-400/10 px-4 py-1 rounded-full mb-6">Very Strong Hook</div>
-              <div className="w-full space-y-2 text-sm">
-                <div className="flex justify-between items-center"><span className="text-muted-foreground">Catchiness</span><span className="font-medium">92</span></div>
-                <div className="flex justify-between items-center"><span className="text-muted-foreground">Emotional Impact</span><span className="font-medium">88</span></div>
-                <div className="flex justify-between items-center"><span className="text-muted-foreground">Repetition</span><span className="font-medium">91</span></div>
-                <div className="flex justify-between items-center"><span className="text-muted-foreground">Remix Potential</span><span className="font-medium text-primary">94</span></div>
-              </div>
-            </div>
+            {/* 4. Hook score */}
+            <HookScorePanel
+              result={hookAnalysis}
+              loading={hookLoading}
+              error={hookError}
+              canAnalyze={canAnalyze}
+              onAnalyze={analyzeHook}
+            />
           </div>
 
           {/* Row 2 */}
           <div className="grid grid-cols-12 gap-6 mb-8">
-            <div className="col-span-4 bg-card rounded-xl border border-border p-5">
-              <div className="flex justify-between items-center mb-4">
-                <h3 className="font-bold text-sm">AI CREATIVE DIRECTOR</h3>
-                <span className="text-[10px] text-muted-foreground">powered by ElevenLabs</span>
-              </div>
-              <div className="flex gap-4">
-                <button className="w-12 h-12 rounded-full bg-accent flex items-center justify-center shrink-0">
-                  <Play className="w-5 h-5 ml-1 text-primary" />
-                </button>
-                <p className="text-sm text-muted-foreground leading-relaxed italic">
-                  "This hook is emotionally strong and highly repeatable. Consider a halftime transition before the second chorus to maximize impact. Ambient pads or filtered vocals would elevate the mood."
-                </p>
-              </div>
-              <div className="mt-4 flex gap-3">
-                <button className="flex-1 py-2 bg-accent hover:bg-accent/80 rounded text-xs font-medium">Play Advice</button>
-                <button className="flex-1 py-2 border border-border hover:bg-accent rounded text-xs font-medium">Regenerate</button>
-              </div>
-            </div>
+            {/* 5. AI spoken summary */}
+            <CreativeDirectorPanel result={hookAnalysis} loading={hookLoading} />
 
             <div className="col-span-4 bg-card rounded-xl border border-border p-5">
               <div className="flex justify-between items-center mb-4">

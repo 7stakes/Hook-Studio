@@ -3,13 +3,7 @@ import { Search, Loader2, AudioWaveform } from "lucide-react";
 
 const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") ?? "";
 
-interface StructureSection {
-  label: string;
-  preview: string;
-  isChorus: boolean;
-}
-
-interface LyricsResponse {
+export interface LyricsResponse {
   matched: boolean;
   source: "musixmatch" | "transcript";
   track_name: string | null;
@@ -22,15 +16,22 @@ interface LyricsResponse {
   transcript: string | null;
 }
 
+export interface StructureSection {
+  label: string;
+  preview: string;
+  isChorus: boolean;
+}
+
 interface LyricsPanelProps {
   songTitle: string;
   audioFile: File | null;
+  onResult?: (result: LyricsResponse | null) => void;
 }
 
 type Tab = "lyrics" | "structure";
 type Phase = "idle" | "searching" | "transcribing" | "identifying";
 
-export default function LyricsPanel({ songTitle, audioFile }: LyricsPanelProps) {
+export default function LyricsPanel({ songTitle, audioFile, onResult }: LyricsPanelProps) {
   const [track, setTrack] = useState(songTitle);
   const [artist, setArtist] = useState("");
   const [data, setData] = useState<LyricsResponse | null>(null);
@@ -43,6 +44,15 @@ export default function LyricsPanel({ songTitle, audioFile }: LyricsPanelProps) 
   React.useEffect(() => {
     setTrack(songTitle);
   }, [songTitle]);
+
+  React.useEffect(() => {
+    setData(null);
+    setPhase("idle");
+  }, [audioFile]);
+
+  React.useEffect(() => {
+    onResult?.(data);
+  }, [data, onResult]);
 
   const fetchLyrics = async () => {
     const t = track.trim();
