@@ -137,6 +137,30 @@
 .bg-gradient-accent {
   background: linear-gradient(135deg, #ff2d78 0%, #8b5cf6 100%);
 }
+
+/* Brand-styled scrollbar: pink -> purple gradient thumb to match the theme. */
+.brand-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #8b5cf6 transparent;
+}
+.brand-scroll::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.brand-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.brand-scroll::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #ff2d78 0%, #8b5cf6 100%);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+.brand-scroll::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #ff4d8f 0%, #9d6dff 100%);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
 .text-gradient-accent {
   background: linear-gradient(135deg, #ff2d78 0%, #8b5cf6 100%);
   -webkit-background-clip: text;
