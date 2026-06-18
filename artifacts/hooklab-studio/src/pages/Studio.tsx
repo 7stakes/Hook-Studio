@@ -10,7 +10,9 @@ import MoodGenrePanel, { type MoodGenreResult } from "@/components/MoodGenrePane
 import { TopNav } from "@/components/TopNav";
 import { useTrackInfo } from "@/context/TrackInfoContext";
 import { analyzeAudio } from "@/lib/audioAnalysis";
+import { exportBriefPdf } from "@/lib/exportBrief";
 import { useScoreHook } from "@workspace/api-client-react";
+import { useToast } from "@/hooks/use-toast";
 import { StepBadge } from "@/components/StepBadge";
 import {
   MoreHorizontal, Play, Pause, Plus,
@@ -157,6 +159,65 @@ export default function Studio() {
   }, [lyricsResult, hookLoading, songTitle, referenceProfile, selectedHook, hookTiming, scoreMutation]);
 
   const canAnalyze = !!lyricsResult && !!lyricsResult.lyrics.trim();
+
+  const { toast } = useToast();
+
+  const canExport =
+    !!audioFile ||
+    !!hookAnalysis ||
+    !!moodGenre ||
+    !!lyricsResult;
+
+  const handleExportBrief = useCallback(() => {
+    if (!canExport) {
+      toast({
+        title: "Nothing to export yet",
+        description: "Upload a track and run an analysis first.",
+      });
+      return;
+    }
+    exportBriefPdf({
+      songTitle,
+      musicalKey,
+      bpm,
+      duration,
+      moodGenre,
+      selectedHook,
+      hookTiming,
+      hookAnalysis,
+      lyrics: lyricsResult
+        ? {
+            matched: lyricsResult.matched,
+            source: lyricsResult.source,
+            artistName: lyricsResult.artist_name,
+            structure: lyricsResult.structure.map((s) => ({
+              label: s.label,
+              isChorus: s.isChorus,
+            })),
+          }
+        : null,
+      reference: referenceProfile
+        ? {
+            genre: referenceProfile.genre,
+            artistName: referenceProfile.artistName,
+            trackName: referenceProfile.trackName,
+          }
+        : null,
+    });
+  }, [
+    canExport,
+    toast,
+    songTitle,
+    musicalKey,
+    bpm,
+    duration,
+    moodGenre,
+    selectedHook,
+    hookTiming,
+    hookAnalysis,
+    lyricsResult,
+    referenceProfile,
+  ]);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -445,7 +506,12 @@ export default function Studio() {
               <button className="px-4 py-2 bg-accent hover:bg-accent/80 text-white rounded-md text-sm font-medium flex items-center gap-2">
                 <Plus className="w-4 h-4" /> Add to Project
               </button>
-              <button className="px-4 py-2 border border-border hover:bg-accent text-white rounded-md text-sm font-medium">
+              <button
+                data-testid="button-export-brief"
+                onClick={handleExportBrief}
+                disabled={!canExport}
+                className="px-4 py-2 border border-border hover:bg-accent text-white rounded-md text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+              >
                 Export Brief
               </button>
               <button className="p-2 border border-border hover:bg-accent rounded-md">
@@ -786,7 +852,13 @@ export default function Studio() {
             <button className="px-5 py-2.5 rounded-lg bg-gradient-accent text-white text-sm font-bold hover:opacity-90 transition-opacity">
               Generate Remix Brief
             </button>
-            <button className="text-xs text-muted-foreground hover:text-foreground">Export PDF</button>
+            <button
+              onClick={handleExportBrief}
+              disabled={!canExport}
+              className="text-xs text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Export PDF
+            </button>
           </div>
         </div>
       </div>

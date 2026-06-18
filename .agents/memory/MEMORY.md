@@ -1,2 +1,3 @@
 - [HookLab honesty boundary](hooklab-ai-honesty.md) — no API does acoustic voice/artist matching; artist comparisons must be framed "reminiscent of", never "detected".
 - [HookLab API conventions](hooklab-api-conventions.md) — contract-first: new endpoints go in openapi.yaml + codegen (generated Zod/hooks), not raw fetch.
+- [Export Brief PDF](hooklab-export-brief.md) — client-side jsPDF 1-page brief; single-page guarantee is load-bearing, gate sections vs a footer-reserved budget; overflow test asserts 1 page.
