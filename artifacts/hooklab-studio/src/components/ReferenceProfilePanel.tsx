@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Target, Loader2, X, Check, AlertCircle, Pencil, Search, Music } from "lucide-react";
+import { Target, Loader2, X, Check, AlertCircle, Pencil, Search, Music, ChevronDown } from "lucide-react";
 import {
   useResolveReferenceProfile,
   useSearchReferenceTracks,
@@ -9,6 +9,39 @@ import {
 } from "@workspace/api-client-react";
 
 export type { ReferenceProfile };
+
+// Curated target genres for DJs/producers. Users can still type a custom value
+// — this list is a quick-pick, not a restriction.
+const GENRE_OPTIONS = [
+  "Pop",
+  "Synth-pop",
+  "Hip-Hop / Rap",
+  "Trap",
+  "R&B",
+  "House",
+  "Deep House",
+  "Tech House",
+  "Progressive House",
+  "Afro House",
+  "Melodic House & Techno",
+  "Techno",
+  "Trance",
+  "Future Bass",
+  "Dubstep",
+  "Drum & Bass",
+  "UK Garage",
+  "EDM / Big Room",
+  "Hardstyle",
+  "Nu-Disco",
+  "Funk",
+  "Lo-fi",
+  "Ambient",
+  "Reggaeton",
+  "Amapiano",
+  "Dancehall",
+  "Indie / Alternative",
+  "Rock",
+];
 
 interface ReferenceProfilePanelProps {
   value: ReferenceProfile | null;
@@ -33,6 +66,8 @@ export default function ReferenceProfilePanel({ value, onChange }: ReferenceProf
   const [error, setError] = useState<string | null>(null);
   // Which field the user is actively typing in — controls where suggestions show.
   const [suggestField, setSuggestField] = useState<"artist" | "track" | null>(null);
+  // Whether the target-genre quick-pick dropdown is open.
+  const [genreOpen, setGenreOpen] = useState(false);
   const suggestRef = useRef<HTMLDivElement | null>(null);
   const resolveMutation = useResolveReferenceProfile();
   const loading = resolveMutation.isPending;
@@ -54,21 +89,32 @@ export default function ReferenceProfilePanel({ value, onChange }: ReferenceProf
   const showSuggestions =
     !!suggestField && searchEnabled && !resolveMutation.isPending;
 
-  // Close the suggestions dropdown when clicking outside the form region.
+  const genreMatches = GENRE_OPTIONS.filter((g) =>
+    g.toLowerCase().includes(genre.trim().toLowerCase()),
+  );
+
+  // Close any open dropdown when clicking outside the form region.
   useEffect(() => {
-    if (!showSuggestions) return;
+    if (!showSuggestions && !genreOpen) return;
     const onDocClick = (e: MouseEvent) => {
       if (suggestRef.current && !suggestRef.current.contains(e.target as Node)) {
         setSuggestField(null);
+        setGenreOpen(false);
       }
     };
     document.addEventListener("mousedown", onDocClick);
     return () => document.removeEventListener("mousedown", onDocClick);
-  }, [showSuggestions]);
+  }, [showSuggestions, genreOpen]);
+
+  const selectGenre = (g: string) => {
+    setGenre(g);
+    setGenreOpen(false);
+  };
 
   const resolveWith = async (next: { genre?: string; artist?: string; track?: string }) => {
     if (resolveMutation.isPending) return;
     setSuggestField(null);
+    setGenreOpen(false);
     setError(null);
     try {
       const data = await resolveMutation.mutateAsync({
@@ -113,6 +159,7 @@ export default function ReferenceProfilePanel({ value, onChange }: ReferenceProf
     setTrack("");
     setError(null);
     setSuggestField(null);
+    setGenreOpen(false);
     setEditing(false);
   };
 
@@ -194,18 +241,61 @@ export default function ReferenceProfilePanel({ value, onChange }: ReferenceProf
       {showForm ? (
         <div ref={suggestRef}>
           <div className="grid grid-cols-3 gap-3">
-            <div>
+            <div className="relative">
               <label className="block text-[10px] font-bold text-muted-foreground mb-1 tracking-wider">
                 TARGET GENRE
               </label>
-              <input
-                value={genre}
-                onChange={(e) => setGenre(e.target.value)}
-                onFocus={() => setSuggestField(null)}
-                placeholder="e.g. Synth-pop"
-                data-testid="input-reference-genre"
-                className="w-full bg-background border border-border rounded-md px-3 py-2 text-sm focus:outline-none focus:border-primary/50"
-              />
+              <div className="relative">
+                <input
+                  value={genre}
+                  onChange={(e) => { setGenre(e.target.value); setGenreOpen(true); setSuggestField(null); }}
+                  onFocus={() => { setGenreOpen(true); setSuggestField(null); }}
+                  onKeyDown={(e) => { if (e.key === "Escape") setGenreOpen(false); }}
+                  placeholder="Pick or type a genre"
+                  autoComplete="off"
+                  data-testid="input-reference-genre"
+                  className="w-full bg-background border border-border rounded-md pl-3 pr-8 py-2 text-sm focus:outline-none focus:border-primary/50"
+                />
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-label="Toggle genre list"
+                  onMouseDown={(e) => { e.preventDefault(); setGenreOpen((o) => !o); setSuggestField(null); }}
+                  data-testid="button-genre-dropdown"
+                  className="absolute inset-y-0 right-0 flex items-center px-2 text-muted-foreground hover:text-foreground"
+                >
+                  <ChevronDown className={`w-4 h-4 transition-transform ${genreOpen ? "rotate-180" : ""}`} />
+                </button>
+              </div>
+              {genreOpen && (
+                <div
+                  className="absolute z-20 left-0 right-0 mt-1 bg-card border border-border rounded-md shadow-lg overflow-hidden"
+                  data-testid="genre-options"
+                >
+                  {genreMatches.length === 0 ? (
+                    <div className="px-3 py-2.5 text-[11px] text-muted-foreground">
+                      No preset match — your custom genre will be used.
+                    </div>
+                  ) : (
+                    <ul className="max-h-60 overflow-y-auto">
+                      {genreMatches.map((g, i) => (
+                        <li key={g}>
+                          <button
+                            type="button"
+                            onMouseDown={(e) => { e.preventDefault(); selectGenre(g); }}
+                            data-testid={`genre-option-${i}`}
+                            className={`w-full text-left px-3 py-2 text-sm hover:bg-accent transition-colors ${
+                              genre.trim().toLowerCase() === g.toLowerCase() ? "text-primary font-medium" : ""
+                            }`}
+                          >
+                            {g}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
             </div>
             <div className="relative">
               <label className="block text-[10px] font-bold text-muted-foreground mb-1 tracking-wider">
