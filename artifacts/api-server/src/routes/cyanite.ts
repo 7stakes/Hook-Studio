@@ -1,5 +1,9 @@
 import { Router, type IRouter, type Request } from "express";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
+import { spawn } from "node:child_process";
+import { tmpdir } from "node:os";
+import { writeFile, readFile, unlink } from "node:fs/promises";
+import { join } from "node:path";
 import multer from "multer";
 
 const router: IRouter = Router();
@@ -8,8 +12,43 @@ const CYANITE_API = "https://api.cyanite.ai/graphql";
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 60 * 1024 * 1024 },
+  // Generous limit so uncompressed WAV uploads (~10MB/min) fit before we
+  // transcode them to MP3 for Cyanite.
+  limits: { fileSize: 200 * 1024 * 1024 },
 });
+
+// Cyanite only accepts MP3. Transcode other audio formats (WAV/FLAC/AAC…) to a
+// 320kbps MP3 with ffmpeg before uploading.
+async function convertToMp3(input: Buffer, originalname: string): Promise<Buffer> {
+  const ext = (originalname.match(/\.[a-z0-9]+$/i)?.[0] ?? ".audio").toLowerCase();
+  const base = join(tmpdir(), `cyanite-${randomUUID()}`);
+  const inPath = `${base}${ext}`;
+  const outPath = `${base}.mp3`;
+
+  try {
+    await writeFile(inPath, input);
+    await new Promise<void>((resolve, reject) => {
+      const ff = spawn(
+        "ffmpeg",
+        ["-y", "-i", inPath, "-vn", "-codec:a", "libmp3lame", "-b:a", "320k", outPath],
+        { stdio: ["ignore", "ignore", "pipe"] },
+      );
+      let stderr = "";
+      ff.stderr.on("data", (d: Buffer) => {
+        stderr += d.toString();
+      });
+      ff.on("error", reject);
+      ff.on("close", (code) => {
+        if (code === 0) resolve();
+        else reject(new Error(`ffmpeg exited with code ${code}: ${stderr.slice(-500)}`));
+      });
+    });
+    return await readFile(outPath);
+  } finally {
+    await unlink(inPath).catch(() => {});
+    await unlink(outPath).catch(() => {});
+  }
+}
 
 type RawBodyRequest = Request & { rawBody?: Buffer };
 
@@ -148,15 +187,28 @@ router.post("/cyanite/analyze", upload.single("audio"), async (req, res): Promis
     return;
   }
 
-  // Cyanite's API only accepts MP3. Reject other formats up front with a clear
-  // message rather than letting the upstream analysis fail later.
+  // Cyanite's API only accepts MP3. Pass MP3 straight through; transcode any
+  // other audio format (WAV/FLAC/AAC…) to MP3 first.
   const isMp3 =
     file.mimetype === "audio/mpeg" ||
     file.mimetype === "audio/mp3" ||
     /\.mp3$/i.test(file.originalname);
-  if (!isMp3) {
-    res.status(400).json({ error: "Mood & genre analysis requires an MP3 file" });
-    return;
+
+  let mp3Buffer: Buffer;
+  if (isMp3) {
+    mp3Buffer = file.buffer;
+  } else {
+    try {
+      mp3Buffer = await convertToMp3(file.buffer, file.originalname);
+      req.log.info(
+        { from: file.mimetype || file.originalname, fromBytes: file.size, toBytes: mp3Buffer.length },
+        "Transcoded audio to MP3 for Cyanite",
+      );
+    } catch (err) {
+      req.log.error({ err }, "Failed to convert audio to MP3 for Cyanite");
+      res.status(400).json({ error: "Could not convert this audio file to MP3 for analysis" });
+      return;
+    }
   }
 
   try {
@@ -171,7 +223,7 @@ router.post("/cyanite/analyze", upload.single("audio"), async (req, res): Promis
     const put = await fetch(uploadUrl, {
       method: "PUT",
       headers: { "Content-Type": "audio/mpeg" },
-      body: file.buffer,
+      body: mp3Buffer,
     });
     if (!put.ok) {
       req.log.error({ status: put.status }, "Cyanite file upload (PUT) failed");
