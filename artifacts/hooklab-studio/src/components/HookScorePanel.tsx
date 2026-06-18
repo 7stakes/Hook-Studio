@@ -1,5 +1,6 @@
 import { Loader2, Sparkles, AlertCircle } from "lucide-react";
 import type { HookScore } from "@workspace/api-client-react";
+import { StepBadge } from "@/components/StepBadge";
 
 // The hook-score response is generated from the OpenAPI contract. `comparison`
 // and `reminiscentOf` are populated only when a reference profile is set
@@ -29,7 +30,9 @@ export default function HookScorePanel({ result, loading, error, canAnalyze, onA
   return (
     <div className="col-span-3 bg-card rounded-xl border border-border p-5 flex flex-col items-center">
       <div className="flex justify-between items-center mb-4 w-full">
-        <h3 className="font-bold text-sm">OVERALL HOOK SCORE</h3>
+        <h3 className="font-bold text-sm flex items-center gap-2">
+          <StepBadge n={5} /> OVERALL HOOK SCORE
+        </h3>
         <span className="text-[10px] text-muted-foreground">AI rated</span>
       </div>
 

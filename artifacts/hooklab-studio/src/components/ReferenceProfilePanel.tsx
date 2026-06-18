@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Target, Loader2, X, Check, AlertCircle, Pencil, Search, Music, ChevronDown } from "lucide-react";
+import { StepBadge } from "@/components/StepBadge";
 import {
   useResolveReferenceProfile,
   useSearchReferenceTracks,
@@ -209,6 +210,7 @@ export default function ReferenceProfilePanel({ value, onChange }: ReferenceProf
     <div className="mb-8 bg-card rounded-xl border border-border p-5">
       <div className="flex items-center justify-between mb-1">
         <div className="flex items-center gap-2">
+          <StepBadge n={2} />
           <Target className="w-4 h-4 text-primary" />
           <h3 className="font-bold text-sm">REFERENCE PROFILE</h3>
           <span className="text-[10px] text-muted-foreground">optional</span>

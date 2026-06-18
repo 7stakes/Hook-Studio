@@ -11,6 +11,7 @@ import { TopNav } from "@/components/TopNav";
 import { useTrackInfo } from "@/context/TrackInfoContext";
 import { analyzeAudio } from "@/lib/audioAnalysis";
 import { useScoreHook } from "@workspace/api-client-react";
+import { StepBadge } from "@/components/StepBadge";
 import {
   MoreHorizontal, Play, Pause, Plus,
   Download, Calendar, Upload, Music
@@ -460,6 +461,13 @@ export default function Studio() {
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
           >
+            <div className="flex justify-between items-center mb-3">
+              <h3 className="font-bold text-sm flex items-center gap-2">
+                <StepBadge n={1} /> UPLOAD AUDIO
+              </h3>
+              <span className="text-[10px] text-muted-foreground">key, tempo &amp; length detected automatically</span>
+            </div>
+
             {!hasRealAudio && (
               <div
                 className="flex flex-col items-center justify-center py-4 mb-3 rounded-lg border border-dashed border-primary/25 cursor-pointer hover:border-primary/50 hover:bg-primary/5 transition-colors"

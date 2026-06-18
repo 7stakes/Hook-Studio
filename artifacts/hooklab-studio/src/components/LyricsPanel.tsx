@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Search, Loader2, AudioWaveform, Target, X, Check } from "lucide-react";
+import { StepBadge } from "@/components/StepBadge";
 
 const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") ?? "";
 
@@ -167,7 +168,9 @@ export default function LyricsPanel({ songTitle, audioFile, vocalStemUrl, onResu
   return (
     <div className="col-span-3 bg-card rounded-xl border border-border p-5 flex flex-col">
       <div className="flex justify-between items-center mb-4">
-        <h3 className="font-bold text-sm">LYRICS &amp; STRUCTURE</h3>
+        <h3 className="font-bold text-sm flex items-center gap-2">
+          <StepBadge n={4} /> LYRICS &amp; STRUCTURE
+        </h3>
         <span className="text-[10px] text-muted-foreground">powered by musixmatch</span>
       </div>
 

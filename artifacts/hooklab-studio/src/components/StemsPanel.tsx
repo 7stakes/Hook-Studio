@@ -1,5 +1,6 @@
 import React, { useState, useRef, useCallback } from "react";
 import { Download, Play, Pause, Loader2, Zap, PackageOpen } from "lucide-react";
+import { StepBadge } from "@/components/StepBadge";
 
 const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") ?? "";
 
@@ -203,7 +204,9 @@ export default function StemsPanel({ audioFile, onVocalStem }: Props) {
   return (
     <div className="col-span-3 bg-card rounded-xl border border-border p-5 flex flex-col">
       <div className="flex justify-between items-center mb-4">
-        <h3 className="font-bold text-sm">VOCAL ISOLATION</h3>
+        <h3 className="font-bold text-sm flex items-center gap-2">
+          <StepBadge n={3} /> VOCAL ISOLATION
+        </h3>
         <span className="text-[10px] text-muted-foreground">powered by LALAL.AI</span>
       </div>
 
