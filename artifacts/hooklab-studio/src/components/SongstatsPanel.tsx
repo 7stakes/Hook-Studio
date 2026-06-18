@@ -49,7 +49,7 @@ function compact(n: number | null | undefined): string {
 const MOCK_STATS: TrackStats = {
   found: true,
   songstats_track_id: "mock-track",
-  title: "Running Back To You",
+  title: "Musicathon 2026",
   artists: ["Demo Artist"],
   release_date: "2025-02-14",
   site_url: "https://songstats.com",

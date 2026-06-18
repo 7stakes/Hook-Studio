@@ -48,7 +48,7 @@ const DEMO_CHORUS_END = 72;
 
 export default function Studio() {
   const [audioFile, setAudioFile] = useState<File | null>(null);
-  const [songTitle, setSongTitle] = useState("Running Back To You");
+  const [songTitle, setSongTitle] = useState("Musicathon 2026");
   const [duration, setDuration] = useState(242);
   const [bpm, setBpm] = useState<number | null>(null);
   const [musicalKey, setMusicalKey] = useState<string | null>(null);

@@ -33,7 +33,7 @@ const CYAN = "#22d3ee";
 const AXIS = "#6b7280";
 const GRID = "rgba(255,255,255,0.07)";
 
-const FALLBACK_TRACK = "Running Back To You";
+const FALLBACK_TRACK = "Musicathon 2026";
 const FALLBACK_BPM = 124;
 const FALLBACK_KEY = "C# Minor";
 const COHORT_SIZE = 24;
