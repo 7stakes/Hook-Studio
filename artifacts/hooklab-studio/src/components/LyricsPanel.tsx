@@ -148,7 +148,7 @@ export default function LyricsPanel({ songTitle, audioFile, vocalStemUrl, onResu
             onChange={(e) => setArtist(e.target.value)}
             onKeyDown={onKeyDown}
             placeholder="Artist (optional)"
-            className="flex-1 bg-accent rounded px-3 py-1.5 text-xs outline-none focus:ring-1 focus:ring-primary placeholder:text-muted-foreground"
+            className="flex-1 min-w-0 bg-accent rounded px-3 py-1.5 text-xs outline-none focus:ring-1 focus:ring-primary placeholder:text-muted-foreground"
           />
           <button
             data-testid="button-fetch-lyrics"
