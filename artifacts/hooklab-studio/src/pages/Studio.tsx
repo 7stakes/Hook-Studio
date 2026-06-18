@@ -3,6 +3,7 @@ import { Sidebar } from "@/components/Sidebar";
 import StemsPanel from "@/components/StemsPanel";
 import LyricsPanel, { type LyricsResponse } from "@/components/LyricsPanel";
 import HookScorePanel, { type HookScoreResult } from "@/components/HookScorePanel";
+import ReferenceProfilePanel, { type ReferenceProfile } from "@/components/ReferenceProfilePanel";
 import CreativeDirectorPanel from "@/components/CreativeDirectorPanel";
 import SongstatsPanel from "@/components/SongstatsPanel";
 import MoodGenrePanel, { type MoodGenreResult } from "@/components/MoodGenrePanel";
@@ -59,6 +60,7 @@ export default function Studio() {
   const [hookLoading, setHookLoading] = useState(false);
   const [hookError, setHookError] = useState<string | null>(null);
   const [moodGenre, setMoodGenre] = useState<MoodGenreResult | null>(null);
+  const [referenceProfile, setReferenceProfile] = useState<ReferenceProfile | null>(null);
 
   const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") ?? "";
 
@@ -91,6 +93,13 @@ export default function Studio() {
     setVocalStemUrl(url);
   }, []);
 
+  // Changing the reference invalidates any prior (non-comparative) analysis.
+  const handleReferenceChange = useCallback((profile: ReferenceProfile | null) => {
+    setReferenceProfile(profile);
+    setHookAnalysis(null);
+    setHookError(null);
+  }, []);
+
   const analyzeHook = useCallback(async () => {
     if (!lyricsResult || !lyricsResult.lyrics.trim() || hookLoading) return;
     setHookLoading(true);
@@ -105,6 +114,15 @@ export default function Studio() {
           artistName: lyricsResult.artist_name ?? undefined,
           matched: lyricsResult.matched,
           structure: lyricsResult.structure,
+          reference: referenceProfile
+            ? {
+                genre: referenceProfile.genre ?? undefined,
+                artistName: referenceProfile.artistName ?? undefined,
+                trackName: referenceProfile.trackName ?? undefined,
+                lyrics: referenceProfile.lyrics ?? undefined,
+                marketSummary: referenceProfile.marketSummary ?? undefined,
+              }
+            : undefined,
         }),
       });
       if (!res.ok) {
@@ -118,7 +136,7 @@ export default function Studio() {
     } finally {
       setHookLoading(false);
     }
-  }, [lyricsResult, hookLoading, BASE, songTitle]);
+  }, [lyricsResult, hookLoading, BASE, songTitle, referenceProfile]);
 
   const canAnalyze = !!lyricsResult && !!lyricsResult.lyrics.trim();
 
@@ -515,6 +533,9 @@ export default function Studio() {
               </div>
             </div>
           </div>
+
+          {/* Reference profile — set a target to score the hook as a comparison */}
+          <ReferenceProfilePanel value={referenceProfile} onChange={handleReferenceChange} />
 
           {/* Analysis panels grid */}
           <div className="grid grid-cols-12 gap-6 mb-6">

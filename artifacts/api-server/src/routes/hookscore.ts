@@ -17,6 +17,14 @@ const connectors = new ReplitConnectors();
 // A clear, confident premade ElevenLabs voice for the spoken creative direction.
 const DEFAULT_VOICE_ID = "JBFqnCBsd6RMkjVDRZzb";
 
+const referenceInput = z.object({
+  genre: z.string().max(120).optional(),
+  artistName: z.string().max(300).optional(),
+  trackName: z.string().max(300).optional(),
+  lyrics: z.string().max(20000).optional(),
+  marketSummary: z.string().max(2000).optional(),
+});
+
 const hookScoreRequest = z.object({
   lyrics: z.string().min(1).max(20000),
   trackName: z.string().max(300).optional(),
@@ -26,6 +34,7 @@ const hookScoreRequest = z.object({
     .array(z.object({ label: z.string(), preview: z.string(), isChorus: z.boolean() }))
     .max(80)
     .optional(),
+  reference: referenceInput.optional(),
 });
 
 const hookScoreResult = z.object({
@@ -40,6 +49,10 @@ const hookScoreResult = z.object({
   hookLine: z.string(),
   summary: z.string(),
   suggestions: z.array(z.string()).max(4),
+  // Comparative fields — populated only when a reference profile is provided,
+  // otherwise empty strings.
+  comparison: z.string(),
+  reminiscentOf: z.string(),
 });
 
 type HookScoreResult = z.infer<typeof hookScoreResult>;
@@ -47,7 +60,7 @@ type HookScoreResult = z.infer<typeof hookScoreResult>;
 const HOOK_SCORE_JSON_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["score", "label", "subscores", "hookLine", "summary", "suggestions"],
+  required: ["score", "label", "subscores", "hookLine", "summary", "suggestions", "comparison", "reminiscentOf"],
   properties: {
     score: { type: "integer", minimum: 0, maximum: 100 },
     label: { type: "string", description: "Short verdict, e.g. 'Very Strong Hook', 'Solid Hook', 'Needs Work'" },
@@ -74,6 +87,16 @@ const HOOK_SCORE_JSON_SCHEMA = {
       items: { type: "string" },
       description: "2-3 short, concrete production/remix tips",
     },
+    comparison: {
+      type: "string",
+      description:
+        "When a reference profile is provided: 1-3 sentences on how this hook stacks up against the reference's hook (catchiness, repetition, structure), how the themes relate, and how its commercial potential reads next to the reference's real numbers. Empty string when no reference is provided.",
+    },
+    reminiscentOf: {
+      type: "string",
+      description:
+        "When a reference profile is provided: a short tagline framing the comparison, e.g. \"Reminiscent of Taylor Swift's confessional pop storytelling\". Based on lyrical style, structure, genre and commercial profile only — never claim to have heard or detected the artist's voice. Empty string when no reference is provided.",
+    },
   },
 } as const;
 
@@ -84,7 +107,7 @@ router.post("/hook-score", async (req, res): Promise<void> => {
     res.status(400).json({ error: "Invalid request: lyrics are required" });
     return;
   }
-  const { lyrics, trackName, artistName, matched, structure } = parsed.data;
+  const { lyrics, trackName, artistName, matched, structure, reference } = parsed.data;
 
   const structureText = structure?.length
     ? structure.map((s) => `${s.label}${s.isChorus ? " (chorus)" : ""}: ${s.preview}`).join("\n")
@@ -98,21 +121,44 @@ router.post("/hook-score", async (req, res): Promise<void> => {
     .filter(Boolean)
     .join("\n");
 
+  const hasReference =
+    !!reference && (!!reference.genre || !!reference.artistName || !!reference.trackName || !!reference.lyrics);
+
+  const referenceText = hasReference
+    ? [
+        "\n\nREFERENCE PROFILE — compare the hook above against this target:",
+        reference!.genre ? `Target genre: ${reference!.genre}` : null,
+        reference!.artistName ? `Reference artist: ${reference!.artistName}` : null,
+        reference!.trackName ? `Reference track: ${reference!.trackName}` : null,
+        reference!.marketSummary ? `Reference real market performance: ${reference!.marketSummary}` : null,
+        reference!.lyrics ? `Reference lyrics:\n${reference!.lyrics}` : null,
+      ]
+        .filter(Boolean)
+        .join("\n")
+    : "";
+
+  const systemPrompt =
+    "You are HookLab's AI Creative Director, an expert at evaluating the commercial and remix potential of a song's hook for DJs, producers, and remixers. " +
+    "You analyze the provided lyrics and section structure and return an honest, well-calibrated hook rating. " +
+    "Be specific and reference the actual lyrics. The 'summary' field is spoken aloud, so write it in a natural, encouraging-but-honest voice with no markdown or emojis. " +
+    (hasReference
+      ? "A REFERENCE PROFILE is provided. Evaluate the hook AS A COMPARISON against it: how this hook stacks up against the reference's hook (catchiness, repetition, structure), how the themes relate, and how its commercial potential reads next to the reference's real market numbers. " +
+        "Frame the artist comparison as 'reminiscent of' / 'in the lane of' the reference artist, based ONLY on lyrical style, structure, genre and commercial profile — you are NOT given any audio or vocal recording, so never claim you detected, heard, or matched the artist's voice or timbre. " +
+        "Fill 'comparison' with 1-3 sentences on how it stacks up, weave the comparative framing into the spoken 'summary', and set 'reminiscentOf' to a short tagline (e.g. \"Reminiscent of Taylor Swift's confessional pop storytelling\")."
+      : "No reference profile is provided: review the hook on its own merits and return empty strings for both 'comparison' and 'reminiscentOf'.");
+
   try {
     const completion = await openai.chat.completions.create({
       model: "gpt-5.4",
       messages: [
         {
           role: "system",
-          content:
-            "You are HookLab's AI Creative Director, an expert at evaluating the commercial and remix potential of a song's hook for DJs, producers, and remixers. " +
-            "You analyze the provided lyrics and section structure and return an honest, well-calibrated hook rating. " +
-            "Be specific and reference the actual lyrics. The 'summary' field is spoken aloud, so write it in a natural, encouraging-but-honest voice with no markdown or emojis.",
+          content: systemPrompt,
         },
         {
           role: "user",
           content:
-            `${context ? context + "\n\n" : ""}Section structure:\n${structureText}\n\nLyrics:\n${lyrics}`,
+            `${context ? context + "\n\n" : ""}Section structure:\n${structureText}\n\nLyrics:\n${lyrics}${referenceText}`,
         },
       ],
       response_format: {

@@ -119,6 +119,16 @@ export default function CreativeDirectorPanel({ result, loading }: CreativeDirec
             </p>
           </div>
 
+          {result.comparison?.trim() && (
+            <div
+              className="mt-4 rounded-lg border border-primary/25 bg-primary/5 px-3 py-2"
+              data-testid="text-director-comparison"
+            >
+              <div className="text-[10px] font-bold text-primary tracking-wider mb-1">VS. REFERENCE</div>
+              <p className="text-xs text-foreground/80 leading-relaxed">{result.comparison}</p>
+            </div>
+          )}
+
           {result.suggestions.length > 0 && (
             <ul className="mt-4 space-y-1.5" data-testid="list-suggestions">
               {result.suggestions.map((s, i) => (

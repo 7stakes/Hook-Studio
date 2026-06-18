@@ -1,8 +1,2 @@
-- [Archiver v8 CJS interop](archiver-v8.md) — archiver v8 uses named exports (ZipArchive), not a factory; must use createRequire + externalize in esbuild build.mjs
-- [LALAL.AI check response shape](lalal-check-response.md) — check endpoint returns { result: { [task_id]: { status, result: { tracks: [{type,label,url}] } } } } — no top-level status field
-- [Musixmatch lyrics integration](musixmatch-lyrics.md) — no Replit connector; key-only; real status in message.header.status_code; free plan ~30% excerpt; structure derived from most-repeated line
-- [ElevenLabs connector usage](elevenlabs-connector.md) — reached via @replit/connectors-sdk proxy (no raw key); STT scribe_v1; key needs speech_to_text scope or 401 missing_permissions
-- [Hook score & TTS pipeline](hookscore-tts.md) — OpenAI json_schema strict needs all-required+additionalProperties:false; ElevenLabs connector needs text_to_speech scope (401 missing_permissions).
-- [Songstats market data](songstats-market-data.md) — apikey header; keyed by spotify_track_id/isrc (from Musixmatch), no trending-genres endpoint; 404=not-in-DB→{found:false}; aggregate playlist/chart stats always present.
-- [Client-side audio analysis](audio-analysis-clientside.md) — key/BPM/duration detected in-browser (FFT+Krumhansl key, web-audio-beat-detector BPM), no API; keep detectKey async + runId guard.
-- [Cyanite mood & genre flow](cyanite-mood-genre.md) — backend-proxied MP3 upload + client polling (not webhook) for async analysis; humanize camelCase enum tags, no fake percentages.
+- [HookLab honesty boundary](hooklab-ai-honesty.md) — no API does acoustic voice/artist matching; artist comparisons must be framed "reminiscent of", never "detected".
+- [HookLab API conventions](hooklab-api-conventions.md) — feature endpoints use raw fetch + inline Zod, not OpenAPI codegen; openapi.yaml only holds healthz.

@@ -5,7 +5,7 @@ const router: IRouter = Router();
 
 const SS_BASE = "https://api.songstats.com/enterprise/v1";
 
-function getKey(): string {
+export function getSongstatsKey(): string {
   const k = process.env.SONGSTATS_API_KEY;
   if (!k) throw new Error("SONGSTATS_API_KEY not configured");
   return k;
@@ -21,7 +21,7 @@ const trackStatsRequest = z
     message: "spotify_track_id or isrc is required",
   });
 
-class SongstatsError extends Error {
+export class SongstatsError extends Error {
   constructor(
     message: string,
     readonly httpStatus: number,
@@ -31,7 +31,7 @@ class SongstatsError extends Error {
 }
 
 // Songstats returns 404 with a clear message when a track is not in its DB.
-class TrackNotFound extends Error {}
+export class TrackNotFound extends Error {}
 
 type SongstatsEnvelope<T> = { result: string; message: string } & T;
 
@@ -189,7 +189,7 @@ function normalize(stats: StatSource[], info: TrackInfo["track_info"], history: 
 
 // Load and normalize all market data for one identifier. Throws TrackNotFound
 // when Songstats has no record for it, or SongstatsError on upstream failure.
-async function loadStats(
+export async function loadStats(
   req: { log: typeof import("../lib/logger").logger },
   key: string,
   id: { type: "spotify_track_id" | "isrc"; value: string },
@@ -232,7 +232,7 @@ router.post("/songstats/track-stats", async (req, res): Promise<void> => {
   if (parsed.data.isrc) identifiers.push({ type: "isrc", value: parsed.data.isrc });
 
   try {
-    const key = getKey();
+    const key = getSongstatsKey();
 
     let payload: ReturnType<typeof normalize> | null = null;
     for (let i = 0; i < identifiers.length; i++) {

@@ -5,6 +5,7 @@ import lyricsRouter from "./lyrics";
 import hookScoreRouter from "./hookscore";
 import songstatsRouter from "./songstats";
 import cyaniteRouter from "./cyanite";
+import referenceRouter from "./reference";
 
 const router: IRouter = Router();
 
@@ -14,5 +15,6 @@ router.use(lyricsRouter);
 router.use(hookScoreRouter);
 router.use(songstatsRouter);
 router.use(cyaniteRouter);
+router.use(referenceRouter);
 
 export default router;

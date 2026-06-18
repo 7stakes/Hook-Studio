@@ -12,6 +12,9 @@ export interface HookScoreResult {
   hookLine: string;
   summary: string;
   suggestions: string[];
+  // Populated only when a reference profile is set; empty strings otherwise.
+  comparison?: string;
+  reminiscentOf?: string;
 }
 
 interface HookScorePanelProps {
@@ -111,9 +114,21 @@ export default function HookScorePanel({ result, loading, error, canAnalyze, onA
             </div>
           </div>
 
-          <div className={`text-sm font-bold px-4 py-1 rounded-full mb-5 ${scoreTone(result.score)}`} data-testid="text-hook-label">
+          <div className={`text-sm font-bold px-4 py-1 rounded-full ${scoreTone(result.score)}`} data-testid="text-hook-label">
             {result.label}
           </div>
+
+          {result.reminiscentOf?.trim() && (
+            <p
+              className="text-[11px] text-primary/90 italic text-center mt-2 px-2 leading-snug"
+              data-testid="text-reminiscent-of"
+            >
+              {result.reminiscentOf}
+            </p>
+          )}
+
+          <div className="mb-5" />
+
 
           <div className="w-full space-y-2 text-sm">
             {([

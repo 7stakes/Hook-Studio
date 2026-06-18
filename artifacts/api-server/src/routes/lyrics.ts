@@ -16,7 +16,7 @@ const upload = multer({
   limits: { fileSize: 100 * 1024 * 1024 },
 });
 
-function getKey(): string {
+export function getMusixmatchKey(): string {
   const k = process.env.MUSIXMATCH_API_KEY;
   if (!k) throw new Error("MUSIXMATCH_API_KEY not configured");
   return k;
@@ -160,7 +160,7 @@ interface MusixmatchTrack {
 }
 
 // Find the best matching track by title/artist and/or a snippet of lyrics text.
-async function searchTrack(
+export async function searchTrack(
   key: string,
   opts: { track?: string; artist?: string; lyrics?: string },
 ): Promise<MusixmatchTrack | null> {
@@ -178,7 +178,7 @@ async function searchTrack(
 }
 
 // Fetch lyrics for a track id and build the response payload, or null if unavailable.
-async function buildLyricsPayload(key: string, top: MusixmatchTrack): Promise<LyricsPayload | null> {
+export async function buildLyricsPayload(key: string, top: MusixmatchTrack): Promise<LyricsPayload | null> {
   const url = new URL(`${MM_BASE}/track.lyrics.get`);
   url.searchParams.set("track_id", String(top.track_id));
   url.searchParams.set("apikey", key);
@@ -301,7 +301,7 @@ router.get("/lyrics", async (req, res): Promise<void> => {
   }
 
   try {
-    const key = getKey();
+    const key = getMusixmatchKey();
     const top = await searchTrack(key, { track, artist });
     if (!top) {
       req.log.info({ track, artist }, "No Musixmatch match found");
@@ -334,7 +334,7 @@ router.post("/lyrics/from-audio", upload.single("audio"), async (req, res): Prom
   }
 
   try {
-    const key = getKey();
+    const key = getMusixmatchKey();
 
     // Prefer the stem URL when provided: it is cleaner audio and ElevenLabs
     // fetches it directly (cloud_storage_url), avoiding the connector proxy's
