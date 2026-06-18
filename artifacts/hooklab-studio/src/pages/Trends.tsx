@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { Sidebar } from "@/components/Sidebar";
 import { TopNav } from "@/components/TopNav";
+import { useTrackInfo } from "@/context/TrackInfoContext";
 
 const PINK = "#ff2d78";
 const PURPLE = "#8b5cf6";
@@ -32,8 +33,9 @@ const CYAN = "#22d3ee";
 const AXIS = "#6b7280";
 const GRID = "rgba(255,255,255,0.07)";
 
-const YOUR_TRACK = "Running Back To You";
-const COHORT_LABEL = "Future Garage · 124 BPM · C# minor";
+const FALLBACK_TRACK = "Running Back To You";
+const FALLBACK_BPM = 124;
+const FALLBACK_KEY = "C# Minor";
 const COHORT_SIZE = 24;
 
 const tooltipStyle = {
@@ -129,6 +131,12 @@ function KpiCard({
 
 export default function Trends() {
   const [range, setRange] = useState<"8w" | "12w">("8w");
+  const { info } = useTrackInfo();
+
+  const trackName = info.hasRealAudio ? info.songTitle : FALLBACK_TRACK;
+  const displayBpm = info.bpm ?? FALLBACK_BPM;
+  const displayKey = info.musicalKey ?? FALLBACK_KEY;
+  const cohortLabel = `Future Garage · ${displayBpm} BPM · ${displayKey}`;
 
   return (
     <div className="min-h-screen bg-background text-foreground flex">
@@ -144,13 +152,13 @@ export default function Trends() {
                 Trends
                 <span className="text-gradient-accent">·</span>
                 <span className="text-muted-foreground font-medium text-lg">
-                  {YOUR_TRACK}
+                  {trackName}
                 </span>
               </h1>
               <p className="text-sm text-muted-foreground mt-1">
                 How your audio compares to a sampling of{" "}
                 <span className="text-foreground font-medium">{COHORT_SIZE} similar tracks</span> —{" "}
-                {COHORT_LABEL}
+                {cohortLabel}
               </p>
             </div>
             <div className="flex items-center gap-2 text-xs px-3 py-1.5 rounded-full border border-primary/30 bg-primary/10 text-primary font-medium">
@@ -194,7 +202,7 @@ export default function Trends() {
               accent="#ffbf00"
               icon={<Gauge className="w-4 h-4" />}
               label="Tempo Fit"
-              value="124 BPM"
+              value={`${displayBpm} BPM`}
               sub={<>Right in the cohort sweet spot (120–128)</>}
             />
           </div>
@@ -227,7 +235,7 @@ export default function Trends() {
                       fillOpacity={0.18}
                     />
                     <Radar
-                      name={YOUR_TRACK}
+                      name={trackName}
                       dataKey="you"
                       stroke={PINK}
                       fill={PINK}
@@ -346,7 +354,7 @@ export default function Trends() {
                   <Line
                     type="monotone"
                     dataKey="you"
-                    name={YOUR_TRACK}
+                    name={trackName}
                     stroke="url(#youLine)"
                     strokeWidth={3}
                     dot={{ r: 3, fill: PINK }}

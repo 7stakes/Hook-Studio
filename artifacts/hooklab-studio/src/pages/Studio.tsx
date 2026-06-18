@@ -7,6 +7,7 @@ import CreativeDirectorPanel from "@/components/CreativeDirectorPanel";
 import SongstatsPanel from "@/components/SongstatsPanel";
 import MoodGenrePanel, { type MoodGenreResult } from "@/components/MoodGenrePanel";
 import { TopNav } from "@/components/TopNav";
+import { useTrackInfo } from "@/context/TrackInfoContext";
 import { analyzeAudio } from "@/lib/audioAnalysis";
 import {
   MoreHorizontal, Play, Pause, Plus,
@@ -60,6 +61,21 @@ export default function Studio() {
   const [moodGenre, setMoodGenre] = useState<MoodGenreResult | null>(null);
 
   const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") ?? "";
+
+  const { setInfo } = useTrackInfo();
+
+  // Publish basic track info so other pages (e.g. Trends) can read it. Studio
+  // stays mounted across navigation, so this keeps the shared info current.
+  useEffect(() => {
+    setInfo({
+      hasRealAudio: !!audioFile,
+      songTitle,
+      musicalKey,
+      bpm,
+      duration,
+      isProcessing,
+    });
+  }, [audioFile, songTitle, musicalKey, bpm, duration, isProcessing, setInfo]);
 
   const handleMoodGenre = useCallback((r: MoodGenreResult | null) => {
     setMoodGenre(r);
