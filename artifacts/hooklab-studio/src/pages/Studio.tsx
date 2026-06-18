@@ -57,6 +57,10 @@ export default function Studio() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [realWaveform, setRealWaveform] = useState<number[] | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  // Bumped each time a new audio file is loaded. Used as a React `key` to
+  // remount panels that hold uncontrolled internal state (stems, reference
+  // inputs) so replacing the audio fully resets every panel.
+  const [resetKey, setResetKey] = useState(0);
 
   const [lyricsResult, setLyricsResult] = useState<LyricsResponse | null>(null);
   const [vocalStemUrl, setVocalStemUrl] = useState<string | null>(null);
@@ -261,10 +265,18 @@ export default function Studio() {
     setRealWaveform(null);
     setBpm(null);
     setMusicalKey(null);
+    // Replacing the audio starts a clean slate: clear every analysis result and
+    // user selection so nothing from the previous track lingers.
     setHookAnalysis(null);
     setHookError(null);
     setHookRegion(null);
     setDraftRegion(null);
+    setLyricsResult(null);
+    setVocalStemUrl(null);
+    setMoodGenre(null);
+    setReferenceProfile(null);
+    setSelectedHook(null);
+    setResetKey((k) => k + 1);
 
     if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
     const objectUrl = URL.createObjectURL(file);
@@ -738,19 +750,20 @@ export default function Studio() {
           </div>
 
           {/* Reference profile — set a target to score the hook as a comparison */}
-          <ReferenceProfilePanel value={referenceProfile} onChange={handleReferenceChange} />
+          <ReferenceProfilePanel key={`ref-${resetKey}`} value={referenceProfile} onChange={handleReferenceChange} />
 
           {/* Analysis panels grid */}
           <div className="grid grid-cols-12 gap-6 mb-6">
 
             {/* 1. Mood & Genre (runs automatically on upload) */}
-            <MoodGenrePanel audioFile={audioFile} onResult={handleMoodGenre} />
+            <MoodGenrePanel key={`mood-${resetKey}`} audioFile={audioFile} onResult={handleMoodGenre} />
 
             {/* 2. Stem separation */}
-            <StemsPanel audioFile={audioFile} onVocalStem={handleVocalStem} />
+            <StemsPanel key={`stems-${resetKey}`} audioFile={audioFile} onVocalStem={handleVocalStem} />
 
             {/* 3. Lyrics & structure */}
             <LyricsPanel
+              key={`lyrics-${resetKey}`}
               songTitle={songTitle}
               audioFile={audioFile}
               vocalStemUrl={vocalStemUrl}
