@@ -1,21 +1,10 @@
 import { Loader2, Sparkles, AlertCircle } from "lucide-react";
+import type { HookScore } from "@workspace/api-client-react";
 
-export interface HookScoreResult {
-  score: number;
-  label: string;
-  subscores: {
-    catchiness: number;
-    emotionalImpact: number;
-    repetition: number;
-    remixPotential: number;
-  };
-  hookLine: string;
-  summary: string;
-  suggestions: string[];
-  // Populated only when a reference profile is set; empty strings otherwise.
-  comparison?: string;
-  reminiscentOf?: string;
-}
+// The hook-score response is generated from the OpenAPI contract. `comparison`
+// and `reminiscentOf` are populated only when a reference profile is set
+// (empty strings otherwise).
+export type HookScoreResult = HookScore;
 
 interface HookScorePanelProps {
   result: HookScoreResult | null;

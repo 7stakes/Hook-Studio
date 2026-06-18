@@ -10,6 +10,8 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: hook
+    description: Hook analysis operations
 paths:
   /healthz:
     get:
@@ -24,6 +26,69 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /reference-profile:
+    post:
+      operationId: resolveReferenceProfile
+      tags: [hook]
+      summary: Resolve a reference profile
+      description: >
+        Resolve a user-declared reference (target genre + reference artist +
+        reference track) into real lyrics and market data so the hook score can
+        be framed as a comparison. Every external lookup is best-effort: the
+        endpoint always succeeds and reports what it could resolve.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReferenceProfileInput"
+      responses:
+        "200":
+          description: Resolved reference profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReferenceProfile"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+  /hook-score:
+    post:
+      operationId: scoreHook
+      tags: [hook]
+      summary: Score a song hook
+      description: >
+        Rate the hook from lyrics and section structure using an AI model. When
+        an optional reference profile is provided, the hook is evaluated as a
+        comparison framed as "reminiscent of" the reference artist.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HookScoreInput"
+      responses:
+        "200":
+          description: Hook score
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HookScore"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "502":
+          description: Hook analysis unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
 components:
   schemas:
     HealthStatus:
@@ -33,4 +98,159 @@ components:
           type: string
       required:
         - status
+    ApiErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+    ReferenceProfileInput:
+      type: object
+      description: User-declared reference target. At least one field must be provided.
+      properties:
+        artist:
+          type: string
+          maxLength: 300
+        track:
+          type: string
+          maxLength: 300
+        genre:
+          type: string
+          maxLength: 120
+    ReferenceProfile:
+      type: object
+      required:
+        - genre
+        - artistName
+        - trackName
+        - matched
+        - hasLyrics
+        - hasStats
+        - lyrics
+        - marketSummary
+        - note
+      properties:
+        genre:
+          type: ["string", "null"]
+        artistName:
+          type: ["string", "null"]
+        trackName:
+          type: ["string", "null"]
+        matched:
+          type: boolean
+        hasLyrics:
+          type: boolean
+        hasStats:
+          type: boolean
+        lyrics:
+          type: ["string", "null"]
+        marketSummary:
+          type: ["string", "null"]
+        note:
+          type: string
+    HookSection:
+      type: object
+      required: [label, preview, isChorus]
+      properties:
+        label:
+          type: string
+        preview:
+          type: string
+        isChorus:
+          type: boolean
+    HookReference:
+      type: object
+      description: Reference target passed alongside a hook-score request.
+      properties:
+        genre:
+          type: string
+          maxLength: 120
+        artistName:
+          type: string
+          maxLength: 300
+        trackName:
+          type: string
+          maxLength: 300
+        lyrics:
+          type: string
+          maxLength: 20000
+        marketSummary:
+          type: string
+          maxLength: 2000
+    HookScoreInput:
+      type: object
+      required: [lyrics]
+      properties:
+        lyrics:
+          type: string
+          minLength: 1
+          maxLength: 20000
+        trackName:
+          type: string
+          maxLength: 300
+        artistName:
+          type: string
+          maxLength: 300
+        matched:
+          type: boolean
+        structure:
+          type: array
+          maxItems: 80
+          items:
+            $ref: "#/components/schemas/HookSection"
+        reference:
+          $ref: "#/components/schemas/HookReference"
+    HookSubscores:
+      type: object
+      required: [catchiness, emotionalImpact, repetition, remixPotential]
+      properties:
+        catchiness:
+          type: integer
+          minimum: 0
+          maximum: 100
+        emotionalImpact:
+          type: integer
+          minimum: 0
+          maximum: 100
+        repetition:
+          type: integer
+          minimum: 0
+          maximum: 100
+        remixPotential:
+          type: integer
+          minimum: 0
+          maximum: 100
+    HookScore:
+      type: object
+      required:
+        - score
+        - label
+        - subscores
+        - hookLine
+        - summary
+        - suggestions
+        - comparison
+        - reminiscentOf
+      properties:
+        score:
+          type: integer
+          minimum: 0
+          maximum: 100
+        label:
+          type: string
+        subscores:
+          $ref: "#/components/schemas/HookSubscores"
+        hookLine:
+          type: string
+        summary:
+          type: string
+        suggestions:
+          type: array
+          maxItems: 4
+          items:
+            type: string
+        comparison:
+          type: string
+        reminiscentOf:
+          type: string
 

@@ -1,61 +1,41 @@
 import { useState } from "react";
 import { Target, Loader2, X, Check, AlertCircle, Pencil } from "lucide-react";
+import { useResolveReferenceProfile, type ReferenceProfile } from "@workspace/api-client-react";
 
-export interface ReferenceProfile {
-  genre: string | null;
-  artistName: string | null;
-  trackName: string | null;
-  matched: boolean;
-  hasLyrics: boolean;
-  hasStats: boolean;
-  lyrics: string | null;
-  marketSummary: string | null;
-  note: string;
-}
+export type { ReferenceProfile };
 
 interface ReferenceProfilePanelProps {
   value: ReferenceProfile | null;
   onChange: (profile: ReferenceProfile | null) => void;
 }
 
-const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") ?? "";
-
 export default function ReferenceProfilePanel({ value, onChange }: ReferenceProfilePanelProps) {
   const [editing, setEditing] = useState(false);
   const [genre, setGenre] = useState("");
   const [artist, setArtist] = useState("");
   const [track, setTrack] = useState("");
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const resolveMutation = useResolveReferenceProfile();
+  const loading = resolveMutation.isPending;
 
   const canSubmit = !!(genre.trim() || artist.trim() || track.trim());
   const showForm = editing || !value;
 
   const resolve = async () => {
-    if (!canSubmit || loading) return;
-    setLoading(true);
+    if (!canSubmit || resolveMutation.isPending) return;
     setError(null);
     try {
-      const res = await fetch(`${BASE}/api/reference-profile`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const data = await resolveMutation.mutateAsync({
+        data: {
           genre: genre.trim() || undefined,
           artist: artist.trim() || undefined,
           track: track.trim() || undefined,
-        }),
+        },
       });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error || `Request failed (${res.status})`);
-      }
-      const data = (await res.json()) as ReferenceProfile;
       onChange(data);
       setEditing(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not set the reference profile");
-    } finally {
-      setLoading(false);
     }
   };
 

@@ -1,9 +1,15 @@
 ---
 name: HookLab API conventions
-description: How HookLab feature endpoints are built — raw fetch + inline Zod, not OpenAPI codegen.
+description: How HookLab feature endpoints are built — contract-first OpenAPI codegen vs. legacy raw fetch.
 ---
-Despite the repo's contract-first scaffolding, **HookLab's feature endpoints do not use OpenAPI codegen**. `lib/api-spec/openapi.yaml` contains only `healthz`. Every real endpoint (hook-score, lyrics, songstats, cyanite, reference-profile) is hand-rolled in `artifacts/api-server/src/routes/*` with inline Zod validation, and the client (`artifacts/hooklab-studio`) calls them with raw `fetch` against `${import.meta.env.BASE_URL}api/...` — no generated React Query hooks.
+HookLab is a **contract-first** repo. New feature endpoints must be defined in `lib/api-spec/openapi.yaml` first, then code generated via `pnpm --filter @workspace/api-spec run codegen`. The server validates with the generated Zod from `@workspace/api-zod` and the client uses the generated React Query hooks + types from `@workspace/api-client-react`.
 
-**Why:** The generated client/schemas are not consumed anywhere for these endpoints; adding them to the spec would add ceremony with zero benefit and break consistency.
+Reference example: the `reference-profile` (`resolveReferenceProfile`) and `hook-score` (`scoreHook`) endpoints. Server routes parse `req.body` with `ResolveReferenceProfileBody`/`ScoreHookBody` and parse responses with `ScoreHookResponse`; the client uses `useResolveReferenceProfile`/`useScoreHook`.
 
-**How to apply:** When adding a HookLab endpoint, follow the raw-fetch + inline-Zod pattern and reuse helpers via direct exports between route files (e.g. `searchTrack`/`buildLyricsPayload` from lyrics.ts, `loadStats` from songstats.ts). Only backfill OpenAPI if contract governance is explicitly requested.
+**Why:** Code review rejected raw-fetch + inline-Zod for these endpoints; the repo scaffolding is contract-first and that is the required convention. A skipped codegen step is a blocking review failure.
+
+**How to apply:**
+- Add path + components to `openapi.yaml`, run codegen, then wire server/client to the generated artifacts.
+- Generated Zod is permissive where the spec is (all-optional bodies, no `.trim()`). If a route needs extra rules (e.g. "at least one of artist/track/genre", trimming), enforce them manually *after* `safeParse`.
+- The OpenAI strict structured-output JSON schema (`HOOK_SCORE_JSON_SCHEMA`) is separate from the generated Zod — keep it; it constrains the model response, not the HTTP contract.
+- Some older endpoints (lyrics, songstats, cyanite, tts) still use raw fetch / inline Zod. Leave them unless migrating is requested, but build anything new contract-first.

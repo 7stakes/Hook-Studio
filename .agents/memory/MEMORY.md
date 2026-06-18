@@ -1,2 +1,2 @@
 - [HookLab honesty boundary](hooklab-ai-honesty.md) — no API does acoustic voice/artist matching; artist comparisons must be framed "reminiscent of", never "detected".
-- [HookLab API conventions](hooklab-api-conventions.md) — feature endpoints use raw fetch + inline Zod, not OpenAPI codegen; openapi.yaml only holds healthz.
+- [HookLab API conventions](hooklab-api-conventions.md) — contract-first: new endpoints go in openapi.yaml + codegen (generated Zod/hooks), not raw fetch.

@@ -10,6 +10,7 @@ import MoodGenrePanel, { type MoodGenreResult } from "@/components/MoodGenrePane
 import { TopNav } from "@/components/TopNav";
 import { useTrackInfo } from "@/context/TrackInfoContext";
 import { analyzeAudio } from "@/lib/audioAnalysis";
+import { useScoreHook } from "@workspace/api-client-react";
 import {
   MoreHorizontal, Play, Pause, Plus,
   Download, Calendar, Upload, Music
@@ -62,9 +63,8 @@ export default function Studio() {
   const [moodGenre, setMoodGenre] = useState<MoodGenreResult | null>(null);
   const [referenceProfile, setReferenceProfile] = useState<ReferenceProfile | null>(null);
 
-  const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") ?? "";
-
   const { setInfo } = useTrackInfo();
+  const scoreMutation = useScoreHook();
 
   // Publish basic track info so other pages (e.g. Trends) can read it. Studio
   // stays mounted across navigation, so this keeps the shared info current.
@@ -105,10 +105,8 @@ export default function Studio() {
     setHookLoading(true);
     setHookError(null);
     try {
-      const res = await fetch(`${BASE}/api/hook-score`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const data = await scoreMutation.mutateAsync({
+        data: {
           lyrics: lyricsResult.lyrics,
           trackName: lyricsResult.track_name ?? songTitle,
           artistName: lyricsResult.artist_name ?? undefined,
@@ -123,20 +121,15 @@ export default function Studio() {
                 marketSummary: referenceProfile.marketSummary ?? undefined,
               }
             : undefined,
-        }),
+        },
       });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error || `Request failed (${res.status})`);
-      }
-      const data = (await res.json()) as HookScoreResult;
       setHookAnalysis(data);
     } catch (e) {
       setHookError(e instanceof Error ? e.message : "Could not analyze the hook");
     } finally {
       setHookLoading(false);
     }
-  }, [lyricsResult, hookLoading, BASE, songTitle, referenceProfile]);
+  }, [lyricsResult, hookLoading, songTitle, referenceProfile, scoreMutation]);
 
   const canAnalyze = !!lyricsResult && !!lyricsResult.lyrics.trim();
 

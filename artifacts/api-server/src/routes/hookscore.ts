@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import OpenAI from "openai";
 import { z } from "zod/v4";
 import { ReplitConnectors } from "@replit/connectors-sdk";
+import { ScoreHookBody, ScoreHookResponse, type HookScore } from "@workspace/api-zod";
 
 const router: IRouter = Router();
 
@@ -17,46 +18,9 @@ const connectors = new ReplitConnectors();
 // A clear, confident premade ElevenLabs voice for the spoken creative direction.
 const DEFAULT_VOICE_ID = "JBFqnCBsd6RMkjVDRZzb";
 
-const referenceInput = z.object({
-  genre: z.string().max(120).optional(),
-  artistName: z.string().max(300).optional(),
-  trackName: z.string().max(300).optional(),
-  lyrics: z.string().max(20000).optional(),
-  marketSummary: z.string().max(2000).optional(),
-});
-
-const hookScoreRequest = z.object({
-  lyrics: z.string().min(1).max(20000),
-  trackName: z.string().max(300).optional(),
-  artistName: z.string().max(300).optional(),
-  matched: z.boolean().optional(),
-  structure: z
-    .array(z.object({ label: z.string(), preview: z.string(), isChorus: z.boolean() }))
-    .max(80)
-    .optional(),
-  reference: referenceInput.optional(),
-});
-
-const hookScoreResult = z.object({
-  score: z.number().int().min(0).max(100),
-  label: z.string(),
-  subscores: z.object({
-    catchiness: z.number().int().min(0).max(100),
-    emotionalImpact: z.number().int().min(0).max(100),
-    repetition: z.number().int().min(0).max(100),
-    remixPotential: z.number().int().min(0).max(100),
-  }),
-  hookLine: z.string(),
-  summary: z.string(),
-  suggestions: z.array(z.string()).max(4),
-  // Comparative fields — populated only when a reference profile is provided,
-  // otherwise empty strings.
-  comparison: z.string(),
-  reminiscentOf: z.string(),
-});
-
-type HookScoreResult = z.infer<typeof hookScoreResult>;
-
+// Request validation and response parsing use the Zod schemas generated from
+// the OpenAPI contract (`@workspace/api-zod`). The strict JSON schema below is
+// a separate concern: it constrains the OpenAI structured-output response.
 const HOOK_SCORE_JSON_SCHEMA = {
   type: "object",
   additionalProperties: false,
@@ -102,7 +66,7 @@ const HOOK_SCORE_JSON_SCHEMA = {
 
 // POST /api/hook-score — rate the hook from lyrics + structure using an AI model.
 router.post("/hook-score", async (req, res): Promise<void> => {
-  const parsed = hookScoreRequest.safeParse(req.body);
+  const parsed = ScoreHookBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Invalid request: lyrics are required" });
     return;
@@ -174,9 +138,9 @@ router.post("/hook-score", async (req, res): Promise<void> => {
       return;
     }
 
-    let result: HookScoreResult;
+    let result: HookScore;
     try {
-      result = hookScoreResult.parse(JSON.parse(raw));
+      result = ScoreHookResponse.parse(JSON.parse(raw));
     } catch (e) {
       req.log.error({ err: e }, "Hook-score response failed validation");
       res.status(502).json({ error: "Hook analysis returned an unexpected response" });

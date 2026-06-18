@@ -1,21 +1,9 @@
 import { Router, type IRouter } from "express";
-import { z } from "zod/v4";
+import { ResolveReferenceProfileBody } from "@workspace/api-zod";
 import { getMusixmatchKey, searchTrack, buildLyricsPayload } from "./lyrics";
 import { getSongstatsKey, loadStats, TrackNotFound } from "./songstats";
 
 const router: IRouter = Router();
-
-// The reference profile is the user-declared target the uploaded track will be
-// compared against. At least one field must be present.
-const referenceRequest = z
-  .object({
-    artist: z.string().trim().max(300).optional(),
-    track: z.string().trim().max(300).optional(),
-    genre: z.string().trim().max(120).optional(),
-  })
-  .refine((v) => !!v.artist || !!v.track || !!v.genre, {
-    message: "Provide at least a target genre, reference artist, or reference track",
-  });
 
 function formatCount(n: number): string {
   if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(1)}B`;
@@ -40,12 +28,20 @@ function buildMarketSummary(stats: Awaited<ReturnType<typeof loadStats>>): strin
 // so the hook score can be framed as a comparison. Every external lookup is
 // best-effort: the endpoint always succeeds and reports what it could resolve.
 router.post("/reference-profile", async (req, res): Promise<void> => {
-  const parsed = referenceRequest.safeParse(req.body);
+  const parsed = ResolveReferenceProfileBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Provide at least a target genre, reference artist, or reference track" });
     return;
   }
-  const { artist, track, genre } = parsed.data;
+  // The generated schema marks every field optional; trim and enforce the
+  // "at least one field" rule the contract documents.
+  const artist = parsed.data.artist?.trim() || undefined;
+  const track = parsed.data.track?.trim() || undefined;
+  const genre = parsed.data.genre?.trim() || undefined;
+  if (!artist && !track && !genre) {
+    res.status(400).json({ error: "Provide at least a target genre, reference artist, or reference track" });
+    return;
+  }
 
   let matched = false;
   let trackName: string | null = track ?? null;
