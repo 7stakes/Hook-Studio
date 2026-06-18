@@ -55,6 +55,41 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiErrorResponse"
+  /reference-search:
+    get:
+      operationId: searchReferenceTracks
+      tags: [hook]
+      summary: Search reference tracks for autocomplete
+      description: >
+        Suggest matching tracks (artist + title) as the user types a reference
+        artist and/or track. Best-effort: returns an empty list when nothing
+        matches or the lookup is unavailable.
+      parameters:
+        - name: track
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 300
+        - name: artist
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 300
+      responses:
+        "200":
+          description: Matching reference tracks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReferenceSearchResults"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
   /hook-score:
     post:
       operationId: scoreHook
@@ -148,6 +183,25 @@ components:
           type: ["string", "null"]
         note:
           type: string
+    ReferenceSuggestion:
+      type: object
+      required:
+        - trackName
+        - artistName
+      properties:
+        trackName:
+          type: string
+        artistName:
+          type: string
+    ReferenceSearchResults:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/ReferenceSuggestion"
     HookSection:
       type: object
       required: [label, preview, isChorus]

@@ -15,3 +15,6 @@ export * from './hookSection';
 export * from './hookSubscores';
 export * from './referenceProfile';
 export * from './referenceProfileInput';
+export * from './referenceSearchResults';
+export * from './referenceSuggestion';
+export * from './searchReferenceTracksParams';

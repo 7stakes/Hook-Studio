@@ -1,9 +1,47 @@
 import { Router, type IRouter } from "express";
-import { ResolveReferenceProfileBody } from "@workspace/api-zod";
-import { getMusixmatchKey, searchTrack, buildLyricsPayload } from "./lyrics";
+import { ResolveReferenceProfileBody, SearchReferenceTracksQueryParams } from "@workspace/api-zod";
+import { getMusixmatchKey, searchTrack, searchTracks, buildLyricsPayload } from "./lyrics";
 import { getSongstatsKey, loadStats, TrackNotFound } from "./songstats";
 
 const router: IRouter = Router();
+
+// GET /api/reference-search?track=...&artist=... — lightweight autocomplete:
+// suggest matching tracks (artist + title) as the user types a reference.
+// Best-effort: returns an empty list when nothing matches or the lookup fails.
+router.get("/reference-search", async (req, res): Promise<void> => {
+  const parsed = SearchReferenceTracksQueryParams.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid search query" });
+    return;
+  }
+  const track = parsed.data.track?.trim() || undefined;
+  const artist = parsed.data.artist?.trim() || undefined;
+  if (!track && !artist) {
+    res.json({ results: [] });
+    return;
+  }
+
+  try {
+    const key = getMusixmatchKey();
+    const tracks = await searchTracks(key, { track, artist, limit: 8 });
+    // Dedupe by artist + title so near-identical releases don't crowd the list.
+    const seen = new Set<string>();
+    const results: Array<{ trackName: string; artistName: string }> = [];
+    for (const t of tracks) {
+      const trackName = t.track_name?.trim();
+      const artistName = t.artist_name?.trim();
+      if (!trackName || !artistName) continue;
+      const dedupeKey = `${artistName.toLowerCase()}|${trackName.toLowerCase()}`;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+      results.push({ trackName, artistName });
+    }
+    res.json({ results });
+  } catch (err) {
+    req.log.warn({ err }, "Reference search lookup failed");
+    res.json({ results: [] });
+  }
+});
 
 function formatCount(n: number): string {
   if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(1)}B`;

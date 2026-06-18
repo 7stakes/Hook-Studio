@@ -177,6 +177,25 @@ export async function searchTrack(
   return json.message.body.track_list?.[0]?.track ?? null;
 }
 
+// Suggest matching tracks (artist + title) for autocomplete. Returns the
+// top-rated results that have lyrics, capped at `limit`.
+export async function searchTracks(
+  key: string,
+  opts: { track?: string; artist?: string; limit?: number },
+): Promise<MusixmatchTrack[]> {
+  const limit = Math.min(Math.max(opts.limit ?? 8, 1), 20);
+  const url = new URL(`${MM_BASE}/track.search`);
+  if (opts.track) url.searchParams.set("q_track", opts.track);
+  if (opts.artist) url.searchParams.set("q_artist", opts.artist);
+  url.searchParams.set("page_size", String(limit));
+  url.searchParams.set("s_track_rating", "desc");
+  url.searchParams.set("f_has_lyrics", "1");
+  url.searchParams.set("apikey", key);
+
+  const json = await fetchMusixmatch<{ track_list?: Array<{ track: MusixmatchTrack }> }>(url, "track.search");
+  return (json.message.body.track_list ?? []).map((t) => t.track);
+}
+
 // Fetch lyrics for a track id and build the response payload, or null if unavailable.
 export async function buildLyricsPayload(key: string, top: MusixmatchTrack): Promise<LyricsPayload | null> {
   const url = new URL(`${MM_BASE}/track.lyrics.get`);

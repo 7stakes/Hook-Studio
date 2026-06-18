@@ -25,7 +25,9 @@ import type {
   HookScore,
   HookScoreInput,
   ReferenceProfile,
-  ReferenceProfileInput
+  ReferenceProfileInput,
+  ReferenceSearchResults,
+  SearchReferenceTracksParams
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -190,6 +192,92 @@ export const useResolveReferenceProfile = <TError = ErrorType<ApiErrorResponse>,
       > => {
       return useMutation(getResolveReferenceProfileMutationOptions(options));
     }
+
+export const getSearchReferenceTracksUrl = (params?: SearchReferenceTracksParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/reference-search?${stringifiedParams}` : `/api/reference-search`
+}
+
+/**
+ * Suggest matching tracks (artist + title) as the user types a reference artist and/or track. Best-effort: returns an empty list when nothing matches or the lookup is unavailable.
+
+ * @summary Search reference tracks for autocomplete
+ */
+export const searchReferenceTracks = async (params?: SearchReferenceTracksParams, options?: RequestInit): Promise<ReferenceSearchResults> => {
+
+  return customFetch<ReferenceSearchResults>(getSearchReferenceTracksUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getSearchReferenceTracksQueryKey = (params?: SearchReferenceTracksParams,) => {
+    return [
+    `/api/reference-search`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getSearchReferenceTracksQueryOptions = <TData = Awaited<ReturnType<typeof searchReferenceTracks>>, TError = ErrorType<ApiErrorResponse>>(params?: SearchReferenceTracksParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof searchReferenceTracks>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getSearchReferenceTracksQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof searchReferenceTracks>>> = ({ signal }) => searchReferenceTracks(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof searchReferenceTracks>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type SearchReferenceTracksQueryResult = NonNullable<Awaited<ReturnType<typeof searchReferenceTracks>>>
+export type SearchReferenceTracksQueryError = ErrorType<ApiErrorResponse>
+
+
+/**
+ * @summary Search reference tracks for autocomplete
+ */
+
+export function useSearchReferenceTracks<TData = Awaited<ReturnType<typeof searchReferenceTracks>>, TError = ErrorType<ApiErrorResponse>>(
+ params?: SearchReferenceTracksParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof searchReferenceTracks>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getSearchReferenceTracksQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
 
 export const getScoreHookUrl = () => {
 

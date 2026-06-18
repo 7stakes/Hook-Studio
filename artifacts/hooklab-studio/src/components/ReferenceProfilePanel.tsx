@@ -1,6 +1,12 @@
-import { useState } from "react";
-import { Target, Loader2, X, Check, AlertCircle, Pencil } from "lucide-react";
-import { useResolveReferenceProfile, type ReferenceProfile } from "@workspace/api-client-react";
+import { useEffect, useRef, useState } from "react";
+import { Target, Loader2, X, Check, AlertCircle, Pencil, Search, Music } from "lucide-react";
+import {
+  useResolveReferenceProfile,
+  useSearchReferenceTracks,
+  getSearchReferenceTracksQueryKey,
+  type ReferenceProfile,
+  type ReferenceSuggestion,
+} from "@workspace/api-client-react";
 
 export type { ReferenceProfile };
 
@@ -9,27 +15,67 @@ interface ReferenceProfilePanelProps {
   onChange: (profile: ReferenceProfile | null) => void;
 }
 
+// Debounce a fast-changing value so we only query Musixmatch when typing pauses.
+function useDebounced<T>(value: T, delayMs: number): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const id = setTimeout(() => setDebounced(value), delayMs);
+    return () => clearTimeout(id);
+  }, [value, delayMs]);
+  return debounced;
+}
+
 export default function ReferenceProfilePanel({ value, onChange }: ReferenceProfilePanelProps) {
   const [editing, setEditing] = useState(false);
   const [genre, setGenre] = useState("");
   const [artist, setArtist] = useState("");
   const [track, setTrack] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // Which field the user is actively typing in — controls where suggestions show.
+  const [suggestField, setSuggestField] = useState<"artist" | "track" | null>(null);
+  const suggestRef = useRef<HTMLDivElement | null>(null);
   const resolveMutation = useResolveReferenceProfile();
   const loading = resolveMutation.isPending;
 
   const canSubmit = !!(genre.trim() || artist.trim() || track.trim());
   const showForm = editing || !value;
 
-  const resolve = async () => {
-    if (!canSubmit || resolveMutation.isPending) return;
+  const debouncedArtist = useDebounced(artist.trim(), 300);
+  const debouncedTrack = useDebounced(track.trim(), 300);
+  const queryArtist = suggestField ? debouncedArtist : "";
+  const queryTrack = suggestField ? debouncedTrack : "";
+  const searchEnabled = !!suggestField && (queryArtist.length >= 2 || queryTrack.length >= 2);
+
+  const searchParams = { artist: queryArtist || undefined, track: queryTrack || undefined };
+  const search = useSearchReferenceTracks(searchParams, {
+    query: { enabled: searchEnabled, queryKey: getSearchReferenceTracksQueryKey(searchParams) },
+  });
+  const suggestions = search.data?.results ?? [];
+  const showSuggestions =
+    !!suggestField && searchEnabled && !resolveMutation.isPending;
+
+  // Close the suggestions dropdown when clicking outside the form region.
+  useEffect(() => {
+    if (!showSuggestions) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (suggestRef.current && !suggestRef.current.contains(e.target as Node)) {
+        setSuggestField(null);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [showSuggestions]);
+
+  const resolveWith = async (next: { genre?: string; artist?: string; track?: string }) => {
+    if (resolveMutation.isPending) return;
+    setSuggestField(null);
     setError(null);
     try {
       const data = await resolveMutation.mutateAsync({
         data: {
-          genre: genre.trim() || undefined,
-          artist: artist.trim() || undefined,
-          track: track.trim() || undefined,
+          genre: next.genre?.trim() || undefined,
+          artist: next.artist?.trim() || undefined,
+          track: next.track?.trim() || undefined,
         },
       });
       onChange(data);
@@ -37,6 +83,19 @@ export default function ReferenceProfilePanel({ value, onChange }: ReferenceProf
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not set the reference profile");
     }
+  };
+
+  const resolve = () => {
+    if (!canSubmit) return;
+    resolveWith({ genre, artist, track });
+  };
+
+  // Selecting a suggestion fills the fields and locks in a confirmed reference.
+  const selectSuggestion = (s: ReferenceSuggestion) => {
+    setArtist(s.artistName);
+    setTrack(s.trackName);
+    setSuggestField(null);
+    resolveWith({ genre, artist: s.artistName, track: s.trackName });
   };
 
   const startEdit = () => {
@@ -53,7 +112,50 @@ export default function ReferenceProfilePanel({ value, onChange }: ReferenceProf
     setArtist("");
     setTrack("");
     setError(null);
+    setSuggestField(null);
     setEditing(false);
+  };
+
+  const renderSuggestions = () => {
+    if (!showSuggestions) return null;
+    return (
+      <div
+        className="absolute z-20 left-0 right-0 mt-1 bg-card border border-border rounded-md shadow-lg overflow-hidden"
+        data-testid="reference-suggestions"
+      >
+        {search.isFetching && suggestions.length === 0 ? (
+          <div className="px-3 py-2.5 text-[11px] text-muted-foreground flex items-center gap-1.5">
+            <Loader2 className="w-3 h-3 animate-spin" /> Searching…
+          </div>
+        ) : suggestions.length === 0 ? (
+          <div
+            className="px-3 py-2.5 text-[11px] text-muted-foreground flex items-center gap-1.5"
+            data-testid="reference-suggestions-empty"
+          >
+            <Search className="w-3 h-3" /> No matching tracks found
+          </div>
+        ) : (
+          <ul className="max-h-60 overflow-y-auto">
+            {suggestions.map((s, i) => (
+              <li key={`${s.artistName}-${s.trackName}-${i}`}>
+                <button
+                  type="button"
+                  onMouseDown={(e) => { e.preventDefault(); selectSuggestion(s); }}
+                  data-testid={`reference-suggestion-${i}`}
+                  className="w-full text-left px-3 py-2 flex items-center gap-2 hover:bg-accent transition-colors"
+                >
+                  <Music className="w-3.5 h-3.5 text-primary shrink-0" />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium truncate">{s.trackName}</span>
+                    <span className="block text-[11px] text-muted-foreground truncate">{s.artistName}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -90,7 +192,7 @@ export default function ReferenceProfilePanel({ value, onChange }: ReferenceProf
       </p>
 
       {showForm ? (
-        <>
+        <div ref={suggestRef}>
           <div className="grid grid-cols-3 gap-3">
             <div>
               <label className="block text-[10px] font-bold text-muted-foreground mb-1 tracking-wider">
@@ -99,35 +201,46 @@ export default function ReferenceProfilePanel({ value, onChange }: ReferenceProf
               <input
                 value={genre}
                 onChange={(e) => setGenre(e.target.value)}
+                onFocus={() => setSuggestField(null)}
                 placeholder="e.g. Synth-pop"
                 data-testid="input-reference-genre"
                 className="w-full bg-background border border-border rounded-md px-3 py-2 text-sm focus:outline-none focus:border-primary/50"
               />
             </div>
-            <div>
+            <div className="relative">
               <label className="block text-[10px] font-bold text-muted-foreground mb-1 tracking-wider">
                 REFERENCE ARTIST
               </label>
               <input
                 value={artist}
-                onChange={(e) => setArtist(e.target.value)}
+                onChange={(e) => { setArtist(e.target.value); setSuggestField("artist"); }}
+                onFocus={() => setSuggestField("artist")}
+                onKeyDown={(e) => { if (e.key === "Escape") setSuggestField(null); }}
                 placeholder="e.g. Taylor Swift"
+                autoComplete="off"
                 data-testid="input-reference-artist"
                 className="w-full bg-background border border-border rounded-md px-3 py-2 text-sm focus:outline-none focus:border-primary/50"
               />
+              {suggestField === "artist" && renderSuggestions()}
             </div>
-            <div>
+            <div className="relative">
               <label className="block text-[10px] font-bold text-muted-foreground mb-1 tracking-wider">
                 REFERENCE TRACK
               </label>
               <input
                 value={track}
-                onChange={(e) => setTrack(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter") resolve(); }}
+                onChange={(e) => { setTrack(e.target.value); setSuggestField("track"); }}
+                onFocus={() => setSuggestField("track")}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") resolve();
+                  if (e.key === "Escape") setSuggestField(null);
+                }}
                 placeholder="e.g. Cruel Summer"
+                autoComplete="off"
                 data-testid="input-reference-track"
                 className="w-full bg-background border border-border rounded-md px-3 py-2 text-sm focus:outline-none focus:border-primary/50"
               />
+              {suggestField === "track" && renderSuggestions()}
             </div>
           </div>
 
@@ -156,7 +269,7 @@ export default function ReferenceProfilePanel({ value, onChange }: ReferenceProf
               </button>
             )}
           </div>
-        </>
+        </div>
       ) : (
         <div className="flex items-start gap-3" data-testid="reference-summary">
           <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0">

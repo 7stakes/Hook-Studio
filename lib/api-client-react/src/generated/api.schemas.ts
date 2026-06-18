@@ -42,6 +42,16 @@ export interface ReferenceProfile {
   note: string;
 }
 
+export interface ReferenceSuggestion {
+  trackName: string;
+  artistName: string;
+}
+
+export interface ReferenceSearchResults {
+  /** @maxItems 20 */
+  results: ReferenceSuggestion[];
+}
+
 export interface HookSection {
   label: string;
   preview: string;
@@ -130,4 +140,15 @@ export interface HookScore {
   comparison: string;
   reminiscentOf: string;
 }
+
+export type SearchReferenceTracksParams = {
+/**
+ * @maxLength 300
+ */
+track?: string;
+/**
+ * @maxLength 300
+ */
+artist?: string;
+};
 

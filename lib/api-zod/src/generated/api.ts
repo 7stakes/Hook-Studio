@@ -50,6 +50,34 @@ export const ResolveReferenceProfileResponse = zod.object({
 
 
 /**
+ * Suggest matching tracks (artist + title) as the user types a reference artist and/or track. Best-effort: returns an empty list when nothing matches or the lookup is unavailable.
+
+ * @summary Search reference tracks for autocomplete
+ */
+export const searchReferenceTracksQueryTrackMax = 300;
+
+export const searchReferenceTracksQueryArtistMax = 300;
+
+
+
+export const SearchReferenceTracksQueryParams = zod.object({
+  "track": zod.coerce.string().max(searchReferenceTracksQueryTrackMax).optional(),
+  "artist": zod.coerce.string().max(searchReferenceTracksQueryArtistMax).optional()
+})
+
+export const searchReferenceTracksResponseResultsMax = 20;
+
+
+
+export const SearchReferenceTracksResponse = zod.object({
+  "results": zod.array(zod.object({
+  "trackName": zod.string(),
+  "artistName": zod.string()
+})).max(searchReferenceTracksResponseResultsMax)
+})
+
+
+/**
  * Rate the hook from lyrics and section structure using an AI model. When an optional reference profile is provided, the hook is evaluated as a comparison framed as "reminiscent of" the reference artist.
 
  * @summary Score a song hook
