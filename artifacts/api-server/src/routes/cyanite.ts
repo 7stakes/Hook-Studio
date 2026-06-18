@@ -44,7 +44,14 @@ router.post("/webhooks/cyanite", (req, res): void => {
 
   const secret = process.env.CYANITE_WEBHOOK_SECRET;
   if (!secret) {
-    req.log.warn("CYANITE_WEBHOOK_SECRET not set — accepting webhook without verification");
+    // Fail closed in production so a misconfigured deploy can't silently accept
+    // unverified webhooks; allow through in development for easy bootstrapping.
+    if (process.env.NODE_ENV === "production") {
+      req.log.error("CYANITE_WEBHOOK_SECRET not set — rejecting webhook in production");
+      res.status(503).json({ error: "webhook verification not configured" });
+      return;
+    }
+    req.log.warn("CYANITE_WEBHOOK_SECRET not set — accepting webhook without verification (dev only)");
     res.status(200).json({ received: true });
     return;
   }
