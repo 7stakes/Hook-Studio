@@ -12,6 +12,12 @@ export interface MoodGenreResult {
 }
 
 type Phase = "idle" | "uploading" | "analyzing" | "ready" | "error";
+type Mode = "live" | "mock";
+
+// Preset tags used when "Mock" mode is selected, so the panel can be demoed
+// without calling Cyanite (useful when the API is rate-limited/restricted).
+const MOCK_MOODS = ["dreamy", "euphoric", "nostalgic", "energetic"];
+const MOCK_GENRES = ["electronicDance", "house", "ambient", "pop"];
 
 interface AnalysisResponse {
   status:
@@ -44,6 +50,7 @@ interface Props {
 
 export default function MoodGenrePanel({ audioFile, onResult }: Props) {
   const [phase, setPhase] = useState<Phase>("idle");
+  const [mode, setMode] = useState<Mode>("live");
   const [moods, setMoods] = useState<string[]>([]);
   const [genres, setGenres] = useState<string[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -143,11 +150,21 @@ export default function MoodGenrePanel({ audioFile, onResult }: Props) {
     [poll],
   );
 
-  // Kick off (or reset) whenever the uploaded file changes.
+  // Kick off (or reset) whenever the uploaded file or mode changes.
   useEffect(() => {
     stopPolling();
     const runId = ++runIdRef.current;
     onResult?.(null);
+
+    // Mock mode: skip Cyanite entirely and show preset tags immediately.
+    if (mode === "mock") {
+      setErrorMsg(null);
+      setMoods(MOCK_MOODS);
+      setGenres(MOCK_GENRES);
+      setPhase("ready");
+      onResult?.({ moods: MOCK_MOODS, genres: MOCK_GENRES });
+      return;
+    }
 
     if (!audioFile) {
       setPhase("idle");
@@ -163,7 +180,7 @@ export default function MoodGenrePanel({ audioFile, onResult }: Props) {
       stopPolling();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [audioFile]);
+  }, [audioFile, mode]);
 
   const retry = useCallback(() => {
     if (!audioFile) return;
@@ -174,9 +191,37 @@ export default function MoodGenrePanel({ audioFile, onResult }: Props) {
 
   return (
     <div className="col-span-3 bg-card rounded-xl border border-border p-5 flex flex-col">
-      <div className="flex justify-between items-center mb-4">
-        <h3 className="font-bold text-sm">MOOD & GENRE</h3>
-        <span className="text-[10px] text-muted-foreground">powered by Cyanite</span>
+      <div className="flex justify-between items-start mb-4">
+        <div>
+          <h3 className="font-bold text-sm">MOOD & GENRE</h3>
+          <span className="text-[10px] text-muted-foreground">
+            {mode === "live" ? "powered by Cyanite" : "mock data"}
+          </span>
+        </div>
+        <div className="flex rounded-md border border-border overflow-hidden text-[10px] font-semibold">
+          <button
+            data-testid="button-mode-live"
+            onClick={() => setMode("live")}
+            className={`px-2.5 py-1 transition-colors ${
+              mode === "live"
+                ? "bg-gradient-accent text-white"
+                : "text-muted-foreground hover:bg-accent"
+            }`}
+          >
+            Live
+          </button>
+          <button
+            data-testid="button-mode-mock"
+            onClick={() => setMode("mock")}
+            className={`px-2.5 py-1 transition-colors ${
+              mode === "mock"
+                ? "bg-gradient-accent text-white"
+                : "text-muted-foreground hover:bg-accent"
+            }`}
+          >
+            Mock
+          </button>
+        </div>
       </div>
 
       {/* Idle — no audio uploaded */}
