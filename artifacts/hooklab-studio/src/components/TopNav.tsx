@@ -1,5 +1,6 @@
 import { Link, useLocation } from "wouter";
-import { Bell, HelpCircle } from "lucide-react";
+import { HelpCircle } from "lucide-react";
+import { NotificationsMenu } from "@/components/NotificationsMenu";
 
 const TABS: Array<{ label: string; href: string }> = [
   { label: "Studio", href: "/" },
@@ -50,7 +51,7 @@ export function TopNav() {
           Upgrade to Pro
         </button>
         <HelpCircle className="w-5 h-5 text-muted-foreground hover:text-foreground cursor-pointer" />
-        <Bell className="w-5 h-5 text-muted-foreground hover:text-foreground cursor-pointer" />
+        <NotificationsMenu />
         <div className="w-8 h-8 rounded-full bg-accent border border-border"></div>
       </div>
     </header>
