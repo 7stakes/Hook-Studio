@@ -516,19 +516,19 @@ export default function Studio() {
           {/* Analysis panels grid */}
           <div className="grid grid-cols-12 gap-6 mb-6">
 
-            {/* 1. Stem separation */}
+            {/* 1. Mood & Genre (runs automatically on upload) */}
+            <MoodGenrePanel audioFile={audioFile} onResult={handleMoodGenre} />
+
+            {/* 2. Stem separation */}
             <StemsPanel audioFile={audioFile} onVocalStem={handleVocalStem} />
 
-            {/* 2. Lyrics & structure */}
+            {/* 3. Lyrics & structure */}
             <LyricsPanel
               songTitle={songTitle}
               audioFile={audioFile}
               vocalStemUrl={vocalStemUrl}
               onResult={handleLyricsResult}
             />
-
-            {/* 3. Mood & Genre */}
-            <MoodGenrePanel audioFile={audioFile} onResult={handleMoodGenre} />
 
             {/* 4. Hook score */}
             <HookScorePanel
