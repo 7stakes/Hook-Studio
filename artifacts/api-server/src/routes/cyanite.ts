@@ -176,6 +176,37 @@ async function cyaniteGraphql<T>(query: string, variables: Record<string, unknow
   return json.data;
 }
 
+// Analysis tracks are disposable: we only need Cyanite's mood/genre tags, not a
+// permanent library entry. Each upload counts against the account's library
+// size limit, so delete the track once its analysis has been read. Best-effort —
+// failures are logged but never surfaced to the client.
+async function deleteLibraryTrack(id: string, log: Request["log"]): Promise<void> {
+  try {
+    const data = await cyaniteGraphql<{
+      libraryTracksDelete:
+        | { __typename: "LibraryTracksDeleteSuccess"; libraryTrackIds: string[] }
+        | { __typename: "LibraryTracksDeleteError"; code: string; message: string };
+    }>(
+      `mutation ($input: LibraryTracksDeleteInput!) {
+        libraryTracksDelete(input: $input) {
+          __typename
+          ... on LibraryTracksDeleteSuccess { libraryTrackIds }
+          ... on LibraryTracksDeleteError { code message }
+        }
+      }`,
+      { input: { libraryTrackIds: [id] } },
+    );
+    if (data.libraryTracksDelete.__typename !== "LibraryTracksDeleteSuccess") {
+      log.warn(
+        { id, code: data.libraryTracksDelete.code, message: data.libraryTracksDelete.message },
+        "Cyanite library track cleanup rejected",
+      );
+    }
+  } catch (err) {
+    log.warn({ err, id }, "Cyanite library track cleanup failed");
+  }
+}
+
 // ── Upload + create library track ───────────────────────────────────────────
 
 // POST /api/cyanite/analyze — upload an audio file to Cyanite and enqueue it for
@@ -249,6 +280,15 @@ router.post("/cyanite/analyze", upload.single("audio"), async (req, res): Promis
     if (created.libraryTrackCreate.__typename !== "LibraryTrackCreateSuccess") {
       const err = created.libraryTrackCreate;
       req.log.error({ code: err.code, message: err.message }, "Cyanite libraryTrackCreate failed");
+      // The Cyanite account has reached its plan's library size limit, so no new
+      // tracks can be analyzed until space is freed or the plan is upgraded.
+      // Surface this as a clear, scoped 503 rather than a generic upload error.
+      if (err.code === "librarySizeLimitExceededError") {
+        throw new CyaniteError(
+          "Mood & genre analysis is temporarily unavailable — the Cyanite account has reached its plan limit.",
+          503,
+        );
+      }
       throw new CyaniteError(err.message || "Cyanite could not create the track", 502);
     }
 
@@ -346,6 +386,9 @@ router.get("/cyanite/analysis/:id", async (req, res): Promise<void> => {
     const status = STATUS_BY_TYPENAME[analysis.__typename] ?? "notFound";
 
     if (analysis.__typename === "AudioAnalysisV7Finished") {
+      // Terminal state — we have the tags, so drop the track from Cyanite's
+      // library to keep it from filling up. Fire-and-forget.
+      void deleteLibraryTrack(id, req.log);
       res.json({
         status,
         genres: analysis.result.genreTags ?? [],
@@ -354,10 +397,12 @@ router.get("/cyanite/analysis/:id", async (req, res): Promise<void> => {
       return;
     }
     if (analysis.__typename === "AudioAnalysisV7Failed") {
+      void deleteLibraryTrack(id, req.log);
       res.json({ status, error: analysis.error?.message ?? "Analysis failed" });
       return;
     }
     if (analysis.__typename === "AudioAnalysisV7NotAuthorized") {
+      void deleteLibraryTrack(id, req.log);
       res.json({ status, error: analysis.message ?? "Not authorized for this analysis" });
       return;
     }

@@ -5,6 +5,7 @@ const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") ?? "";
 
 const POLL_INTERVAL_MS = 5000;
 const MAX_POLLS = 120; // ~10 minutes at 5s intervals
+const MAX_NOT_FOUND_POLLS = 3; // tolerate brief registration lag, then give up
 
 export interface MoodGenreResult {
   moods: string[];
@@ -66,7 +67,7 @@ export default function MoodGenrePanel({ audioFile, onResult }: Props) {
   }, []);
 
   const poll = useCallback(
-    async (libraryTrackId: string, runId: number, attempt: number) => {
+    async (libraryTrackId: string, runId: number, attempt: number, notFoundStreak = 0) => {
       if (runId !== runIdRef.current) return;
 
       if (attempt > MAX_POLLS) {
@@ -96,7 +97,23 @@ export default function MoodGenrePanel({ audioFile, onResult }: Props) {
           setErrorMsg(data.error ?? "Analysis failed");
           return;
         }
-        // notStarted | enqueued | processing | notFound — keep waiting.
+        // `notFound` is expected for the first poll or two while Cyanite
+        // registers the freshly-created track. Persistent `notFound`, however,
+        // means the track is gone (e.g. cleaned up after a terminal result we
+        // never received) — stop instead of polling until timeout.
+        if (data.status === "notFound") {
+          if (notFoundStreak + 1 >= MAX_NOT_FOUND_POLLS) {
+            setPhase("error");
+            setErrorMsg("Analysis is no longer available. Please try uploading again.");
+            return;
+          }
+          pollTimerRef.current = setTimeout(
+            () => poll(libraryTrackId, runId, attempt + 1, notFoundStreak + 1),
+            POLL_INTERVAL_MS,
+          );
+          return;
+        }
+        // notStarted | enqueued | processing — keep waiting.
         pollTimerRef.current = setTimeout(
           () => poll(libraryTrackId, runId, attempt + 1),
           POLL_INTERVAL_MS,
@@ -131,7 +148,7 @@ export default function MoodGenrePanel({ audioFile, onResult }: Props) {
         if (runId !== runIdRef.current) return;
         if (!res.ok) {
           const e = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(e.error ?? "Upload failed");
+          throw new Error(e.error ?? "Mood & genre analysis is unavailable right now");
         }
         const { libraryTrackId } = (await res.json()) as { libraryTrackId: string };
         if (runId !== runIdRef.current) return;
