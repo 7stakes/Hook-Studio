@@ -62,6 +62,20 @@ export default function Studio() {
   const [hookError, setHookError] = useState<string | null>(null);
   const [moodGenre, setMoodGenre] = useState<MoodGenreResult | null>(null);
   const [referenceProfile, setReferenceProfile] = useState<ReferenceProfile | null>(null);
+  // User-designated hook: text picked from the lyrics, and an optional region
+  // marked on the waveform (fractions 0..1 of the track duration).
+  const [selectedHook, setSelectedHook] = useState<string | null>(null);
+  const [hookRegion, setHookRegion] = useState<{ start: number; end: number } | null>(null);
+  const [draftRegion, setDraftRegion] = useState<{ start: number; end: number } | null>(null);
+
+  // Human-readable timing of the marked hook region (placement context for the
+  // analysis), e.g. "0:45–1:05".
+  const hookTiming = useMemo(() => {
+    if (!hookRegion) return undefined;
+    const a = formatTime(hookRegion.start * duration);
+    const b = formatTime(hookRegion.end * duration);
+    return `${a}–${b}`;
+  }, [hookRegion, duration]);
 
   const { setInfo } = useTrackInfo();
   const scoreMutation = useScoreHook();
@@ -89,6 +103,14 @@ export default function Studio() {
     setHookError(null);
   }, []);
 
+  // Picking a different hook invalidates any prior score so the displayed
+  // result always reflects the hook that was actually analyzed.
+  const handleHookChange = useCallback((hook: string | null) => {
+    setSelectedHook(hook);
+    setHookAnalysis(null);
+    setHookError(null);
+  }, []);
+
   const handleVocalStem = useCallback((url: string | null) => {
     setVocalStemUrl(url);
   }, []);
@@ -112,6 +134,8 @@ export default function Studio() {
           artistName: lyricsResult.artist_name ?? undefined,
           matched: lyricsResult.matched,
           structure: lyricsResult.structure,
+          selectedHook: selectedHook ?? undefined,
+          hookTiming,
           reference: referenceProfile
             ? {
                 genre: referenceProfile.genre ?? undefined,
@@ -129,7 +153,7 @@ export default function Studio() {
     } finally {
       setHookLoading(false);
     }
-  }, [lyricsResult, hookLoading, songTitle, referenceProfile, scoreMutation]);
+  }, [lyricsResult, hookLoading, songTitle, referenceProfile, selectedHook, hookTiming, scoreMutation]);
 
   const canAnalyze = !!lyricsResult && !!lyricsResult.lyrics.trim();
 
@@ -177,6 +201,8 @@ export default function Studio() {
     setMusicalKey(null);
     setHookAnalysis(null);
     setHookError(null);
+    setHookRegion(null);
+    setDraftRegion(null);
 
     if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
     const objectUrl = URL.createObjectURL(file);
@@ -247,6 +273,67 @@ export default function Studio() {
     if (!audio || !audio.duration) return;
     audio.currentTime = pct * audio.duration;
     setCurrentTime(audio.currentTime);
+  }, []);
+
+  // Waveform pointer interaction: a small drag selects a hook region, while a
+  // tap (no meaningful movement) falls back to seeking.
+  const dragStartRef = useRef<number | null>(null);
+  const draggedRef = useRef(false);
+
+  const fracFromPointer = (e: React.PointerEvent<SVGSVGElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    return Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+  };
+
+  const handleWavePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!hasRealAudio) return;
+    const f = fracFromPointer(e);
+    dragStartRef.current = f;
+    draggedRef.current = false;
+    setDraftRegion({ start: f, end: f });
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handleWavePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!hasRealAudio || dragStartRef.current === null) return;
+    const f = fracFromPointer(e);
+    const start = dragStartRef.current;
+    if (Math.abs(f - start) > 0.01) draggedRef.current = true;
+    setDraftRegion({ start: Math.min(start, f), end: Math.max(start, f) });
+  };
+
+  const handleWavePointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!hasRealAudio) return;
+    const start = dragStartRef.current;
+    dragStartRef.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    const f = fracFromPointer(e);
+    if (draggedRef.current && start !== null) {
+      const region = { start: Math.min(start, f), end: Math.max(start, f) };
+      setHookRegion(region);
+      setDraftRegion(null);
+      setHookAnalysis(null);
+      setHookError(null);
+    } else {
+      // Treated as a tap → seek.
+      setDraftRegion(null);
+      seekTo(f);
+    }
+    draggedRef.current = false;
+  };
+
+  const handleWavePointerCancel = () => {
+    dragStartRef.current = null;
+    draggedRef.current = false;
+    setDraftRegion(null);
+  };
+
+  const clearHookRegion = useCallback(() => {
+    setHookRegion(null);
+    setHookAnalysis(null);
+    setHookError(null);
   }, []);
 
   useEffect(() => {
@@ -424,16 +511,21 @@ export default function Studio() {
                   ))}
                 </div>
 
-                {/* Waveform SVG — clickable to seek */}
+                {/* Waveform SVG — tap to seek, drag to mark the hook region */}
                 <svg
                   viewBox={`0 0 ${svgW} ${svgH}`}
                   preserveAspectRatio="none"
-                  className="absolute inset-0 w-full cursor-pointer"
+                  className={`absolute inset-0 w-full ${hasRealAudio ? "cursor-crosshair touch-none" : "cursor-pointer"}`}
                   style={{ marginTop: "20px", height: "calc(100% - 20px)" }}
                   onClick={(e) => {
+                    if (hasRealAudio) return;
                     const rect = e.currentTarget.getBoundingClientRect();
                     seekTo((e.clientX - rect.left) / rect.width);
                   }}
+                  onPointerDown={handleWavePointerDown}
+                  onPointerMove={handleWavePointerMove}
+                  onPointerUp={handleWavePointerUp}
+                  onPointerCancel={handleWavePointerCancel}
                 >
                   <defs>
                     <linearGradient id="barPurple" x1="0" y1="0" x2="0" y2="1">
@@ -460,6 +552,25 @@ export default function Studio() {
                       stroke="#ff2d78" strokeWidth="1.5"
                     />
                   )}
+
+                  {/* User-marked hook region (committed or in-progress) */}
+                  {hasRealAudio && (hookRegion || draftRegion) && (() => {
+                    const r = draftRegion ?? hookRegion!;
+                    const x = r.start * svgW;
+                    const w = Math.max(1, (r.end - r.start) * svgW);
+                    return (
+                      <rect
+                        data-testid="hook-region"
+                        x={x} y={1}
+                        width={w} height={svgH - 2}
+                        rx={4} ry={4}
+                        fill="rgba(255,45,120,0.12)"
+                        stroke="#ff2d78"
+                        strokeWidth="1.5"
+                        strokeDasharray={draftRegion ? "4 3" : undefined}
+                      />
+                    );
+                  })()}
 
                   {/* Bars */}
                   {activeWaveform.map((h, i) => {
@@ -525,6 +636,31 @@ export default function Studio() {
                 }
               </div>
             </div>
+
+            {/* Hook region hint / readout */}
+            <div className="ml-16 mt-2 flex items-center gap-3 text-[11px]">
+              {hasRealAudio && hookRegion ? (
+                <>
+                  <span
+                    data-testid="text-hook-region"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#ff2d78]/40 bg-[#ff2d78]/10 px-2.5 py-1 font-medium text-[#ff2d78]"
+                  >
+                    Hook region {hookTiming}
+                  </span>
+                  <button
+                    data-testid="button-clear-hook-region"
+                    onClick={clearHookRegion}
+                    className="text-muted-foreground hover:text-foreground"
+                  >
+                    Clear
+                  </button>
+                </>
+              ) : hasRealAudio ? (
+                <span className="text-muted-foreground">
+                  Tip: drag across the waveform to mark where the hook hits. Tap to seek.
+                </span>
+              ) : null}
+            </div>
           </div>
 
           {/* Reference profile — set a target to score the hook as a comparison */}
@@ -545,6 +681,8 @@ export default function Studio() {
               audioFile={audioFile}
               vocalStemUrl={vocalStemUrl}
               onResult={handleLyricsResult}
+              selectedHook={selectedHook}
+              onHookChange={handleHookChange}
             />
 
             {/* 4. Hook score */}

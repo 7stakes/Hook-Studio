@@ -200,6 +200,19 @@ components:
             $ref: "#/components/schemas/HookSection"
         reference:
           $ref: "#/components/schemas/HookReference"
+        selectedHook:
+          type: string
+          maxLength: 2000
+          description: >
+            User-designated hook line(s) lifted from the lyrics. When present,
+            the model must evaluate this exact text as the hook instead of
+            picking its own, and echo it back as hookLine.
+        hookTiming:
+          type: string
+          maxLength: 40
+          description: >
+            User-marked location of the hook in the track, human-readable
+            (e.g. "0:45-1:05"). Placement context only.
     HookSubscores:
       type: object
       required: [catchiness, emotionalImpact, repetition, remixPotential]

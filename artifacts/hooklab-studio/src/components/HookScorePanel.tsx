@@ -116,6 +116,20 @@ export default function HookScorePanel({ result, loading, error, canAnalyze, onA
             </p>
           )}
 
+          {result.hookLine?.trim() && (
+            <div className="w-full mt-3 rounded-lg border border-border bg-accent/40 px-3 py-2">
+              <p className="text-[10px] uppercase tracking-wide text-muted-foreground font-semibold mb-0.5">
+                Scored hook
+              </p>
+              <p className="text-xs text-foreground/90 whitespace-pre-wrap leading-snug" data-testid="text-scored-hook">
+                “{result.hookLine.trim()}”
+              </p>
+              <p className="text-[10px] text-muted-foreground mt-1.5 leading-snug">
+                Not the hook? Pick it in the Lyrics panel and re-analyze.
+              </p>
+            </div>
+          )}
+
           <div className="mb-5" />
 
 

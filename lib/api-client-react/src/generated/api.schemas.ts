@@ -78,6 +78,18 @@ export interface HookScoreInput {
   /** @maxItems 80 */
   structure?: HookSection[];
   reference?: HookReference;
+  /**
+     * User-designated hook line(s) lifted from the lyrics. When present, the model must evaluate this exact text as the hook instead of picking its own, and echo it back as hookLine.
+
+     * @maxLength 2000
+     */
+  selectedHook?: string;
+  /**
+     * User-marked location of the hook in the track, human-readable (e.g. "0:45-1:05"). Placement context only.
+
+     * @maxLength 40
+     */
+  hookTiming?: string;
 }
 
 export interface HookSubscores {

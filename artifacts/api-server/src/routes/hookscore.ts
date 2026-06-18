@@ -72,6 +72,8 @@ router.post("/hook-score", async (req, res): Promise<void> => {
     return;
   }
   const { lyrics, trackName, artistName, matched, structure, reference } = parsed.data;
+  const selectedHook = parsed.data.selectedHook?.trim() || undefined;
+  const hookTiming = parsed.data.hookTiming?.trim() || undefined;
 
   const structureText = structure?.length
     ? structure.map((s) => `${s.label}${s.isChorus ? " (chorus)" : ""}: ${s.preview}`).join("\n")
@@ -105,6 +107,12 @@ router.post("/hook-score", async (req, res): Promise<void> => {
     "You are HookLab's AI Creative Director, an expert at evaluating the commercial and remix potential of a song's hook for DJs, producers, and remixers. " +
     "You analyze the provided lyrics and section structure and return an honest, well-calibrated hook rating. " +
     "Be specific and reference the actual lyrics. The 'summary' field is spoken aloud, so write it in a natural, encouraging-but-honest voice with no markdown or emojis. " +
+    (selectedHook
+      ? `The user has manually designated the hook. Treat the following exact text as THE hook and evaluate it as such — do not pick a different line: "${selectedHook}". Set the response 'hookLine' to this exact text (trimming whitespace only). `
+      : "Identify the catchiest, most repeatable line as the hook and lift it verbatim into 'hookLine'. ") +
+    (hookTiming
+      ? `The user marked the hook's location in the track as ${hookTiming} (placement context only — you have no audio). `
+      : "") +
     (hasReference
       ? "A REFERENCE PROFILE is provided. Evaluate the hook AS A COMPARISON against it: how this hook stacks up against the reference's hook (catchiness, repetition, structure), how the themes relate, and how its commercial potential reads next to the reference's real market numbers. " +
         "Frame the artist comparison as 'reminiscent of' / 'in the lane of' the reference artist, based ONLY on lyrical style, structure, genre and commercial profile — you are NOT given any audio or vocal recording, so never claim you detected, heard, or matched the artist's voice or timbre. " +
@@ -145,6 +153,12 @@ router.post("/hook-score", async (req, res): Promise<void> => {
       req.log.error({ err: e }, "Hook-score response failed validation");
       res.status(502).json({ error: "Hook analysis returned an unexpected response" });
       return;
+    }
+
+    // When the user designated the hook, guarantee the echoed hookLine is
+    // exactly their selection regardless of how the model formatted it.
+    if (selectedHook) {
+      result.hookLine = selectedHook;
     }
 
     req.log.info({ score: result.score, track: trackName }, "Hook score generated");

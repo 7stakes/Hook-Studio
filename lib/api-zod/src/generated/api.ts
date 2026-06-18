@@ -72,6 +72,10 @@ export const scoreHookBodyReferenceLyricsMax = 20000;
 
 export const scoreHookBodyReferenceMarketSummaryMax = 2000;
 
+export const scoreHookBodySelectedHookMax = 2000;
+
+export const scoreHookBodyHookTimingMax = 40;
+
 
 
 export const ScoreHookBody = zod.object({
@@ -90,7 +94,9 @@ export const ScoreHookBody = zod.object({
   "trackName": zod.string().max(scoreHookBodyReferenceTrackNameMax).optional(),
   "lyrics": zod.string().max(scoreHookBodyReferenceLyricsMax).optional(),
   "marketSummary": zod.string().max(scoreHookBodyReferenceMarketSummaryMax).optional()
-}).optional().describe('Reference target passed alongside a hook-score request.')
+}).optional().describe('Reference target passed alongside a hook-score request.'),
+  "selectedHook": zod.string().max(scoreHookBodySelectedHookMax).optional().describe('User-designated hook line(s) lifted from the lyrics. When present, the model must evaluate this exact text as the hook instead of picking its own, and echo it back as hookLine.\n'),
+  "hookTiming": zod.string().max(scoreHookBodyHookTimingMax).optional().describe('User-marked location of the hook in the track, human-readable (e.g. \"0:45-1:05\"). Placement context only.\n')
 })
 
 export const scoreHookResponseScoreMin = 0;
