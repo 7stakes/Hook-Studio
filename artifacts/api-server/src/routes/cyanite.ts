@@ -1,9 +1,19 @@
 import { Router, type IRouter, type Request } from "express";
 import { createHmac, timingSafeEqual } from "node:crypto";
+import multer from "multer";
 
 const router: IRouter = Router();
 
+const CYANITE_API = "https://api.cyanite.ai/graphql";
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 60 * 1024 * 1024 },
+});
+
 type RawBodyRequest = Request & { rawBody?: Buffer };
+
+// ── Webhook signature verification ──────────────────────────────────────────
 
 // Cyanite signs each webhook with HMAC-SHA512 over the *raw* request body using
 // the webhook secret set when the integration was created, and sends the hex
@@ -68,6 +78,247 @@ router.post("/webhooks/cyanite", (req, res): void => {
 
   // Acknowledge quickly — the analysis result is fetched separately.
   res.status(200).json({ received: true });
+});
+
+// ── GraphQL client ──────────────────────────────────────────────────────────
+
+class CyaniteError extends Error {
+  constructor(
+    message: string,
+    readonly httpStatus: number,
+  ) {
+    super(message);
+  }
+}
+
+function getToken(): string {
+  const t = process.env.CYANITE_ACCESS_TOKEN;
+  if (!t) throw new CyaniteError("Mood & genre analysis is not configured", 500);
+  return t;
+}
+
+async function cyaniteGraphql<T>(query: string, variables: Record<string, unknown>): Promise<T> {
+  const token = getToken();
+
+  let res: Response;
+  try {
+    res = await fetch(CYANITE_API, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ query, variables }),
+    });
+  } catch {
+    throw new CyaniteError("Could not reach Cyanite", 502);
+  }
+
+  if (res.status === 401 || res.status === 403) {
+    throw new CyaniteError("Cyanite authentication failed — check the access token", 502);
+  }
+  if (!res.ok) {
+    throw new CyaniteError(`Cyanite request failed (status ${res.status})`, 502);
+  }
+
+  let json: { data?: T; errors?: Array<{ message: string }> };
+  try {
+    json = (await res.json()) as typeof json;
+  } catch {
+    throw new CyaniteError("Cyanite returned an invalid response", 502);
+  }
+
+  if (json.errors?.length) {
+    throw new CyaniteError(json.errors.map((e) => e.message).join("; "), 502);
+  }
+  if (!json.data) {
+    throw new CyaniteError("Cyanite returned no data", 502);
+  }
+  return json.data;
+}
+
+// ── Upload + create library track ───────────────────────────────────────────
+
+// POST /api/cyanite/analyze — upload an audio file to Cyanite and enqueue it for
+// analysis. Returns the created library track id the client polls for results.
+router.post("/cyanite/analyze", upload.single("audio"), async (req, res): Promise<void> => {
+  const file = req.file;
+  if (!file) {
+    res.status(400).json({ error: "No audio file provided" });
+    return;
+  }
+
+  // Cyanite's API only accepts MP3. Reject other formats up front with a clear
+  // message rather than letting the upstream analysis fail later.
+  const isMp3 =
+    file.mimetype === "audio/mpeg" ||
+    file.mimetype === "audio/mp3" ||
+    /\.mp3$/i.test(file.originalname);
+  if (!isMp3) {
+    res.status(400).json({ error: "Mood & genre analysis requires an MP3 file" });
+    return;
+  }
+
+  try {
+    // 1. Request a pre-signed upload URL.
+    const uploadReq = await cyaniteGraphql<{ fileUploadRequest: { id: string; uploadUrl: string } }>(
+      `mutation { fileUploadRequest { id uploadUrl } }`,
+      {},
+    );
+    const { id: uploadId, uploadUrl } = uploadReq.fileUploadRequest;
+
+    // 2. PUT the file bytes to S3. The presigned URL is signed for audio/mpeg.
+    const put = await fetch(uploadUrl, {
+      method: "PUT",
+      headers: { "Content-Type": "audio/mpeg" },
+      body: file.buffer,
+    });
+    if (!put.ok) {
+      req.log.error({ status: put.status }, "Cyanite file upload (PUT) failed");
+      throw new CyaniteError("Uploading the track to Cyanite failed", 502);
+    }
+
+    // 3. Create the library track, which auto-enqueues analysis.
+    const created = await cyaniteGraphql<{
+      libraryTrackCreate:
+        | { __typename: "LibraryTrackCreateSuccess"; createdLibraryTrack: { id: string } }
+        | { __typename: "LibraryTrackCreateError"; code: string; message: string };
+    }>(
+      `mutation ($input: LibraryTrackCreateInput!) {
+        libraryTrackCreate(input: $input) {
+          __typename
+          ... on LibraryTrackCreateSuccess { createdLibraryTrack { id } }
+          ... on LibraryTrackCreateError { code message }
+        }
+      }`,
+      { input: { uploadId } },
+    );
+
+    if (created.libraryTrackCreate.__typename !== "LibraryTrackCreateSuccess") {
+      const err = created.libraryTrackCreate;
+      req.log.error({ code: err.code, message: err.message }, "Cyanite libraryTrackCreate failed");
+      throw new CyaniteError(err.message || "Cyanite could not create the track", 502);
+    }
+
+    const libraryTrackId = created.libraryTrackCreate.createdLibraryTrack.id;
+    req.log.info({ libraryTrackId }, "Cyanite library track created");
+    res.json({ libraryTrackId });
+  } catch (err) {
+    if (err instanceof CyaniteError) {
+      res.status(err.httpStatus).json({ error: err.message });
+      return;
+    }
+    req.log.error({ err }, "Unexpected error creating Cyanite analysis");
+    res.status(500).json({ error: "Unexpected error starting mood & genre analysis" });
+  }
+});
+
+// ── Poll analysis status / results ──────────────────────────────────────────
+
+type AnalysisStatus =
+  | "notStarted"
+  | "enqueued"
+  | "processing"
+  | "finished"
+  | "failed"
+  | "notAuthorized"
+  | "notFound";
+
+interface AnalysisV7Finished {
+  __typename: "AudioAnalysisV7Finished";
+  result: { genreTags: string[]; moodTags: string[] };
+}
+interface AnalysisV7Failed {
+  __typename: "AudioAnalysisV7Failed";
+  error?: { message?: string };
+}
+interface AnalysisV7NotAuthorized {
+  __typename: "AudioAnalysisV7NotAuthorized";
+  message?: string;
+}
+interface AnalysisV7Other {
+  __typename:
+    | "AudioAnalysisV7NotStarted"
+    | "AudioAnalysisV7Enqueued"
+    | "AudioAnalysisV7Processing";
+}
+type AnalysisV7 = AnalysisV7Finished | AnalysisV7Failed | AnalysisV7NotAuthorized | AnalysisV7Other;
+
+const STATUS_BY_TYPENAME: Record<string, AnalysisStatus> = {
+  AudioAnalysisV7NotStarted: "notStarted",
+  AudioAnalysisV7Enqueued: "enqueued",
+  AudioAnalysisV7Processing: "processing",
+  AudioAnalysisV7Finished: "finished",
+  AudioAnalysisV7Failed: "failed",
+  AudioAnalysisV7NotAuthorized: "notAuthorized",
+};
+
+// GET /api/cyanite/analysis/:id — current analysis status, with mood & genre
+// tags once finished.
+router.get("/cyanite/analysis/:id", async (req, res): Promise<void> => {
+  const id = req.params.id;
+  if (!id) {
+    res.status(400).json({ error: "library track id is required" });
+    return;
+  }
+
+  try {
+    const data = await cyaniteGraphql<{
+      libraryTrack: { __typename: string; audioAnalysisV7?: AnalysisV7 } | null;
+    }>(
+      `query ($id: ID!) {
+        libraryTrack(id: $id) {
+          __typename
+          ... on LibraryTrack {
+            audioAnalysisV7 {
+              __typename
+              ... on AudioAnalysisV7Finished {
+                result { genreTags moodTags }
+              }
+              ... on AudioAnalysisV7Failed { error { message } }
+              ... on AudioAnalysisV7NotAuthorized { message }
+            }
+          }
+        }
+      }`,
+      { id },
+    );
+
+    const track = data.libraryTrack;
+    if (!track || !track.audioAnalysisV7) {
+      res.json({ status: "notFound" as AnalysisStatus });
+      return;
+    }
+
+    const analysis = track.audioAnalysisV7;
+    const status = STATUS_BY_TYPENAME[analysis.__typename] ?? "notFound";
+
+    if (analysis.__typename === "AudioAnalysisV7Finished") {
+      res.json({
+        status,
+        genres: analysis.result.genreTags ?? [],
+        moods: analysis.result.moodTags ?? [],
+      });
+      return;
+    }
+    if (analysis.__typename === "AudioAnalysisV7Failed") {
+      res.json({ status, error: analysis.error?.message ?? "Analysis failed" });
+      return;
+    }
+    if (analysis.__typename === "AudioAnalysisV7NotAuthorized") {
+      res.json({ status, error: analysis.message ?? "Not authorized for this analysis" });
+      return;
+    }
+
+    res.json({ status });
+  } catch (err) {
+    if (err instanceof CyaniteError) {
+      res.status(err.httpStatus).json({ error: err.message });
+      return;
+    }
+    req.log.error({ err }, "Unexpected error fetching Cyanite analysis");
+    res.status(500).json({ error: "Unexpected error fetching mood & genre" });
+  }
 });
 
 export default router;

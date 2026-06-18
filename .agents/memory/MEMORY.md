@@ -5,3 +5,4 @@
 - [Hook score & TTS pipeline](hookscore-tts.md) — OpenAI json_schema strict needs all-required+additionalProperties:false; ElevenLabs connector needs text_to_speech scope (401 missing_permissions).
 - [Songstats market data](songstats-market-data.md) — apikey header; keyed by spotify_track_id/isrc (from Musixmatch), no trending-genres endpoint; 404=not-in-DB→{found:false}; aggregate playlist/chart stats always present.
 - [Client-side audio analysis](audio-analysis-clientside.md) — key/BPM/duration detected in-browser (FFT+Krumhansl key, web-audio-beat-detector BPM), no API; keep detectKey async + runId guard.
+- [Cyanite mood & genre flow](cyanite-mood-genre.md) — backend-proxied MP3 upload + client polling (not webhook) for async analysis; humanize camelCase enum tags, no fake percentages.

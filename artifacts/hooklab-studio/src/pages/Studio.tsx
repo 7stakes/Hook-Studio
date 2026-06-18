@@ -5,6 +5,7 @@ import LyricsPanel, { type LyricsResponse } from "@/components/LyricsPanel";
 import HookScorePanel, { type HookScoreResult } from "@/components/HookScorePanel";
 import CreativeDirectorPanel from "@/components/CreativeDirectorPanel";
 import SongstatsPanel from "@/components/SongstatsPanel";
+import MoodGenrePanel, { type MoodGenreResult } from "@/components/MoodGenrePanel";
 import { analyzeAudio } from "@/lib/audioAnalysis";
 import {
   Bell, HelpCircle, MoreHorizontal, Play, Pause, Plus,
@@ -22,6 +23,16 @@ function formatTime(sec: number): string {
   const m = Math.floor(sec / 60);
   const s = Math.floor(sec % 60);
   return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+// Cyanite tags are camelCase enum values (e.g. "rapHipHop") — render them as
+// readable labels: "Rap Hip Hop".
+function humanizeLabel(tag: string): string {
+  const spaced = tag
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .trim();
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 
 const NUM_BARS = 150;
@@ -45,8 +56,13 @@ export default function Studio() {
   const [hookAnalysis, setHookAnalysis] = useState<HookScoreResult | null>(null);
   const [hookLoading, setHookLoading] = useState(false);
   const [hookError, setHookError] = useState<string | null>(null);
+  const [moodGenre, setMoodGenre] = useState<MoodGenreResult | null>(null);
 
   const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") ?? "";
+
+  const handleMoodGenre = useCallback((r: MoodGenreResult | null) => {
+    setMoodGenre(r);
+  }, []);
 
   const handleLyricsResult = useCallback((r: LyricsResponse | null) => {
     setLyricsResult(r);
@@ -511,38 +527,8 @@ export default function Studio() {
               onResult={handleLyricsResult}
             />
 
-            {/* 3. Mood & Genre (sample data) */}
-            <div className="col-span-3 bg-card rounded-xl border border-border p-5">
-              <div className="flex justify-between items-center mb-6">
-                <h3 className="font-bold text-sm">MOOD & GENRE</h3>
-                <span className="text-[10px] text-muted-foreground">sample data</span>
-              </div>
-              <div className="flex flex-wrap gap-2 mb-6">
-                <span className="px-3 py-1 bg-accent rounded-full text-xs font-medium">Melancholic <span className="text-muted-foreground">87%</span></span>
-                <span className="px-3 py-1 bg-accent rounded-full text-xs font-medium">Dreamy <span className="text-muted-foreground">76%</span></span>
-                <span className="px-3 py-1 bg-accent rounded-full text-xs font-medium">Introspective <span className="text-muted-foreground">71%</span></span>
-              </div>
-              <h4 className="text-xs font-bold text-muted-foreground mb-3 tracking-wider">GENRE CLASSIFICATION</h4>
-              <div className="space-y-3 mb-6">
-                <div>
-                  <div className="flex justify-between text-xs mb-1"><span>Future Garage</span><span>87%</span></div>
-                  <div className="h-1.5 w-full bg-accent rounded-full overflow-hidden"><div className="h-full bg-gradient-accent w-[87%]"></div></div>
-                </div>
-                <div>
-                  <div className="flex justify-between text-xs mb-1 text-muted-foreground"><span>Alternative R&B</span><span>8%</span></div>
-                  <div className="h-1.5 w-full bg-accent rounded-full overflow-hidden"><div className="h-full bg-muted-foreground/50 w-[8%]"></div></div>
-                </div>
-                <div>
-                  <div className="flex justify-between text-xs mb-1 text-muted-foreground"><span>Ambient Pop</span><span>5%</span></div>
-                  <div className="h-1.5 w-full bg-accent rounded-full overflow-hidden"><div className="h-full bg-muted-foreground/50 w-[5%]"></div></div>
-                </div>
-              </div>
-              <h4 className="text-xs font-bold text-muted-foreground mb-3 tracking-wider">SIMILAR ARTISTS</h4>
-              <div className="flex -space-x-2 mb-6">
-                {[1,2,3,4,5].map(i => (<div key={i} className="w-8 h-8 rounded-full bg-accent border-2 border-card"></div>))}
-              </div>
-              <button className="w-full py-2 bg-accent hover:bg-accent/80 rounded text-xs font-medium">View Full Analysis</button>
-            </div>
+            {/* 3. Mood & Genre */}
+            <MoodGenrePanel audioFile={audioFile} onResult={handleMoodGenre} />
 
             {/* 4. Hook score */}
             <HookScorePanel
@@ -609,7 +595,11 @@ export default function Studio() {
             <div className="h-8 w-px bg-border"></div>
             <div>
               <div className="text-[10px] font-bold text-muted-foreground tracking-wider mb-0.5">VIBE</div>
-              <div className="text-xs">Melancholic, Dreamy, Introspective</div>
+              <div className="text-xs">
+                {moodGenre && moodGenre.moods.length > 0
+                  ? moodGenre.moods.slice(0, 3).map(humanizeLabel).join(", ")
+                  : "—"}
+              </div>
             </div>
             <div className="h-8 w-px bg-border"></div>
             <div>
@@ -619,7 +609,9 @@ export default function Studio() {
             <div className="h-8 w-px bg-border"></div>
             <div>
               <div className="text-[10px] font-bold text-muted-foreground tracking-wider mb-0.5">GENRE DIRECTION</div>
-              <div className="text-xs font-medium text-primary">Future Garage</div>
+              <div className="text-xs font-medium text-primary">
+                {moodGenre && moodGenre.genres.length > 0 ? humanizeLabel(moodGenre.genres[0]) : "—"}
+              </div>
             </div>
             <div className="h-8 w-px bg-border"></div>
             <div>
