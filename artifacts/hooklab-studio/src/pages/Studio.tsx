@@ -6,9 +6,10 @@ import HookScorePanel, { type HookScoreResult } from "@/components/HookScorePane
 import CreativeDirectorPanel from "@/components/CreativeDirectorPanel";
 import SongstatsPanel from "@/components/SongstatsPanel";
 import MoodGenrePanel, { type MoodGenreResult } from "@/components/MoodGenrePanel";
+import { TopNav } from "@/components/TopNav";
 import { analyzeAudio } from "@/lib/audioAnalysis";
 import {
-  Bell, HelpCircle, MoreHorizontal, Play, Pause, Plus,
+  MoreHorizontal, Play, Pause, Plus,
   Download, Calendar, Upload, Music
 } from "lucide-react";
 
@@ -263,21 +264,7 @@ export default function Studio() {
       <div className="flex-1 ml-[240px] flex flex-col min-h-screen relative pb-24">
 
         {/* Top Nav */}
-        <header className="h-16 border-b border-border flex items-center justify-between px-8 sticky top-0 bg-background/80 backdrop-blur-md z-20">
-          <nav className="flex items-center gap-8">
-            <a href="#" className="text-sm font-medium text-primary border-b-2 border-primary h-16 flex items-center">Studio</a>
-            <a href="#" className="text-sm font-medium text-muted-foreground hover:text-foreground">Explore</a>
-            <a href="#" className="text-sm font-medium text-muted-foreground hover:text-foreground">Trends</a>
-            <a href="#" className="text-sm font-medium text-muted-foreground hover:text-foreground">Projects</a>
-            <a href="#" className="text-sm font-medium text-muted-foreground hover:text-foreground">My Library</a>
-          </nav>
-          <div className="flex items-center gap-4">
-            <button className="px-4 py-1.5 rounded-md bg-gradient-accent text-white text-xs font-bold">Upgrade to Pro</button>
-            <HelpCircle className="w-5 h-5 text-muted-foreground hover:text-foreground cursor-pointer" />
-            <Bell className="w-5 h-5 text-muted-foreground hover:text-foreground cursor-pointer" />
-            <div className="w-8 h-8 rounded-full bg-accent border border-border"></div>
-          </div>
-        </header>
+        <TopNav />
 
         {/* Hidden file input */}
         <input
