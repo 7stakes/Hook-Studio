@@ -18,7 +18,7 @@ export interface TrackInfo {
 
 export const DEFAULT_TRACK_INFO: TrackInfo = {
   hasRealAudio: false,
-  songTitle: "Musicathon 2026",
+  songTitle: "Musicathon 2026 Rocks!!!",
   musicalKey: null,
   bpm: null,
   duration: 242,

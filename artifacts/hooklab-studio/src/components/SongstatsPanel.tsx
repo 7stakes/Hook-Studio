@@ -49,7 +49,7 @@ function compact(n: number | null | undefined): string {
 const MOCK_STATS: TrackStats = {
   found: true,
   songstats_track_id: "mock-track",
-  title: "Musicathon 2026",
+  title: "Musicathon 2026 Rocks!!!",
   artists: ["Demo Artist"],
   release_date: "2025-02-14",
   site_url: "https://songstats.com",
